@@ -1,7 +1,8 @@
 <img width="1319" height="893" alt="Screenshot 2026-12-25 000540" src="https://github.com/user-attachments/assets/8454ca0a-0997-4514-9b31-631f10d6540a" />
 
 
-Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windows. Native Anwendung in C++ mit Qt 6. Lizenz: GPL 3 oder neuer.
+Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windows. 
+Native Anwendung in C++ mit Qt 6. Lizenz: GPL 3.
 
 ## Installieren
 
