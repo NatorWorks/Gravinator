@@ -1,0 +1,26 @@
+diff -ru grbl/grbl/config.h grbl-laser/grbl/config.h
+--- grbl/grbl/config.h	2026-12-24 06:50:57.539885210 +0100
++++ grbl-laser/grbl/config.h	2026-12-24 06:54:26.284546049 +0100
+@@ -102,8 +102,8 @@
+ // on separate pin, but homed in one cycle. Also, it should be noted that the function of hard limits
+ // will not be affected by pin sharing.
+ // NOTE: Defaults are set for a traditional 3-axis CNC machine. Z-axis first to clear, followed by X & Y.
+-#define HOMING_CYCLE_0 (1<<Z_AXIS)                // REQUIRED: First move Z to clear workspace.
+-#define HOMING_CYCLE_1 ((1<<X_AXIS)|(1<<Y_AXIS))  // OPTIONAL: Then move X,Y at the same time.
++#define HOMING_CYCLE_0 (1<<X_AXIS)  // Gravinator: two-axis laser
++#define HOMING_CYCLE_1 (1<<Y_AXIS)
+ // #define HOMING_CYCLE_2                         // OPTIONAL: Uncomment and add axes mask to enable
+ 
+ // NOTE: The following are two examples to setup homing for 2-axis machines.
+diff -ru grbl/grbl/defaults.h grbl-laser/grbl/defaults.h
+--- grbl/grbl/defaults.h	2026-12-24 06:50:57.540092319 +0100
++++ grbl-laser/grbl/defaults.h	2026-12-24 06:54:26.287913887 +0100
+@@ -56,7 +56,7 @@
+   #define DEFAULT_SOFT_LIMIT_ENABLE 0 // false
+   #define DEFAULT_HARD_LIMIT_ENABLE 0  // false
+   #define DEFAULT_INVERT_PROBE_PIN 0 // false
+-  #define DEFAULT_LASER_MODE 0 // false
++  #define DEFAULT_LASER_MODE 1 // true
+   #define DEFAULT_HOMING_ENABLE 0  // false
+   #define DEFAULT_HOMING_DIR_MASK 0 // move positive dir
+   #define DEFAULT_HOMING_FEED_RATE 25.0 // mm/min

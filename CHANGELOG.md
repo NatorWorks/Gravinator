@@ -1,0 +1,48 @@
+# Änderungen
+
+## 1.2.0 (24.12.2026)
+- Neu: Gravinator für Windows 10 und 11 (64 Bit) mit Installer und Deinstaller, gleicher Funktionsumfang wie unter Linux.
+- Linux und Windows teilen sich denselben Programmcode, Projekte (.gravi) sind austauschbar.
+
+## 1.1.4 (24.12.2026)
+- Neu: Nach dem letzten Durchgang schaltet Gravinator den Laser aus und fährt den Kopf im Eilgang zum Nullpunkt unten links (X0 Y0). Die Z-Achse bewegt sich dabei nicht. Abschaltbar unter Laser → Programm-Einstellungen, ab Werk eingeschaltet.
+
+## 1.1.3 (24.12.2026)
+- Klarere Startposition: „Position: wie gezeichnet“ oder „ab Laserkopf“. Bei „ab Laserkopf“ zeigt ein oranger Rahmen auf der Fläche, wo wirklich graviert wird.
+- Jeder Programmstart beginnt mit „wie gezeichnet“.
+- Sicherheit: Wurde „solange gedrückt“ genau am Ende einer Fahrt losgelassen, konnte GRBL 1.1h hängen bleiben und das Fokuslicht anlassen. Gravinator fängt das jetzt ab.
+- Vor dem Start stehen die genauen Koordinaten in der Rückfrage, mit Warnung, wenn die Arbeitsfläche überschritten wird.
+
+## 1.1.2 (24.12.2026)
+- Wayland und X11 werden beide direkt unterstützt. Ist eines nicht erreichbar oder falsch eingestellt, nimmt Gravinator automatisch das andere.
+- Neu: Unter Laser → Programm-Einstellungen → Anzeige lässt sich Wayland oder X11 fest wählen. „Über Gravinator“ zeigt, was gerade benutzt wird.
+- „Über Gravinator“ zeigt „© 2026 Sascha Pape“.
+- Auf kleinen Bildschirmen startet das Fenster beim ersten Mal maximiert, damit „Pause“ und „Stopp“ sichtbar sind.
+- Sicherheit: Verliert das Fenster den Fokus, während eine Fahrtaste gedrückt ist, hält der Laserkopf an.
+
+## 1.1.1 (24.12.2026)
+- Softwaremanager zeigen die Beschreibung nur noch in deiner Sprache und das Symbol richtig an.
+- Nach dem Entfernen bleibt auch in der Paketliste von Debian, Ubuntu und Mint kein Eintrag zurück.
+- Anleitung: Hinweis zum Absturz von Discover auf Fedora 45 (Fehler in Discover, nicht in Gravinator).
+
+## 1.1.0 (24.12.2026)
+- Neuer Name: Gravinator (bis 1.0.2: „Open Engraver“). Einstellungen und alte Projekte (.oeng) werden übernommen, neue Projekte enden auf .gravi.
+- Neu: Deinstallieren direkt im Programm (Hilfe → Gravinator deinstallieren) oder per Rechtsklick auf das Programmsymbol, auf Wunsch samt Einstellungen.
+- Vollständige Angaben für Softwaremanager, damit Gravinator dort gefunden und entfernt werden kann.
+- Neu: Sprachumschalter Deutsch/Englisch oben rechts (DE | EN) und unter Ansicht → Sprache. Wirkt sofort, Zeichnung und Laserverbindung bleiben erhalten.
+- Neu: Z-Achse manuell auf und ab bewegen, mit eigener Schrittweite, eigenem Tempo und Z-Nullpunkt. Tasten: Strg+Bild auf / Strg+Bild ab.
+- Das Fokuslicht bleibt beim Bewegen der Z-Achse an, damit sich direkt über die Höhe scharf stellen lässt.
+- Die Positionsanzeige zeigt jetzt auch Z.
+- „Gravur starten“, „Pause“ und „Stopp“ sind immer sichtbar, auch in kleinen Fenstern.
+- GRBL-Update: Gestörte Übertragungen werden automatisch wiederholt.
+- Behoben: Bei „solange gedrückt“ konnte der Kopf nach einem sehr kurzen Klick weiterfahren.
+
+## 1.0.2 (24.12.2026)
+- Auch die Grundbibliotheken (Grafik, Schrift, X11, Wayland) liegen bei. Sie werden nur benutzt, wenn sie im System fehlen.
+- Die Pakete verlangen außer glibc keine anderen Pakete mehr.
+
+## 1.0.1 (24.12.2026)
+- .deb und .rpm enthalten jetzt Qt und alle Zusatzbibliotheken. Bei der Installation wird nichts mehr aus dem Internet geladen.
+
+## 1.0.0 (24.12.2026)
+- Erste Version

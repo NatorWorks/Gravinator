@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.gravinator</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Gravinator</name>
+  <summary>Engrave and cut with GRBL lasers</summary>
+  <summary xml:lang="de">Mit GRBL-Lasern gravieren und schneiden</summary>
+  <developer id="io.github.gravinator"><name>Gravinator</name></developer>
+  <description>
+    <p>Prepares images, text, SVG, DXF and G-code and controls laser engravers with GRBL firmware.</p>
+    <p xml:lang="de">Bereitet Bilder, Texte, SVG, DXF und G-Code auf und steuert Lasergravierer mit GRBL-Firmware.</p>
+    <ul>
+      <li>Power, speed and passes for every object</li>
+      <li xml:lang="de">Laserstärke, Tempo und Durchgänge für jedes Objekt</li>
+      <li>Weak focus light with one click, manual Z axis</li>
+      <li xml:lang="de">Schwaches Fokuslicht mit einem Klick, manuelle Z-Achse</li>
+      <li>Path preview, framing, material test and calibration</li>
+      <li xml:lang="de">Vorschau, Rahmen abfahren, Materialtest und Kalibrierung</li>
+      <li>GRBL firmware update for ATmega328P boards</li>
+      <li xml:lang="de">GRBL-Update für Steuerungen mit ATmega328P</li>
+    </ul>
+  </description>
+  <icon type="stock">gravinator</icon>
+  <categories><category>Graphics</category><category>Engineering</category></categories>
+  <keywords><keyword>laser</keyword><keyword>grbl</keyword><keyword>engraving</keyword><keyword xml:lang="de">Gravur</keyword><keyword xml:lang="de">Lasergravur</keyword><keyword>open engraver</keyword></keywords>
+  <launchable type="desktop-id">io.github.gravinator.desktop</launchable>
+  <provides><binary>gravinator</binary><mediatype>application/x-gravinator</mediatype></provides>
+  <pkgname>gravinator</pkgname>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.2.0" date="2026-12-24"/><release version="1.1.4" date="2026-12-24"/><release version="1.1.3" date="2026-12-24"/><release version="1.1.2" date="2026-12-24"/><release version="1.1.1" date="2026-12-24"/><release version="1.1.0" date="2026-12-24"/><release version="1.0.2" date="2026-12-24"/><release version="1.0.1" date="2026-12-24"/><release version="1.0.0" date="2026-12-24"/></releases>
+</component>

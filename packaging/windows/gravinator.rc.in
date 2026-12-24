@@ -1,0 +1,27 @@
+#include <windows.h>
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/packaging/windows/gravinator.ico"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040704B0"
+    BEGIN
+      VALUE "CompanyName", "Sascha Pape"
+      VALUE "FileDescription", "Gravinator"
+      VALUE "FileVersion", "@PROJECT_VERSION@"
+      VALUE "InternalName", "gravinator"
+      VALUE "LegalCopyright", "\251 2026 Sascha Pape, GPL-3.0-or-later"
+      VALUE "OriginalFilename", "gravinator.exe"
+      VALUE "ProductName", "Gravinator"
+      VALUE "ProductVersion", "@PROJECT_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0407, 1200
+  END
+END

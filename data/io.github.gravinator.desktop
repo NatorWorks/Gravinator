@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Gravinator
+GenericName=Laser Engraving
+GenericName[de]=Lasergravur
+Comment=Engrave and cut with GRBL lasers
+Comment[de]=Mit GRBL-Lasern gravieren und schneiden
+Exec=gravinator %F
+Icon=gravinator
+Terminal=false
+Categories=Graphics;Engineering;
+Keywords=laser;grbl;engraver;cnc;gravur;gcode;
+MimeType=application/x-gravinator;image/svg+xml;image/vnd.dxf;
+StartupWMClass=gravinator
+Actions=Uninstall;
+
+[Desktop Action Uninstall]
+Name=Uninstall Gravinator
+Name[de]=Gravinator deinstallieren
+Exec=gravinator --uninstall

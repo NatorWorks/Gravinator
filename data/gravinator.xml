@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-gravinator"><comment>Gravinator project</comment><comment xml:lang="de">Gravinator-Projekt</comment><glob pattern="*.gravi"/><glob pattern="*.oeng"/></mime-type>
+</mime-info>
