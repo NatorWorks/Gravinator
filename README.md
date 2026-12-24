@@ -70,5 +70,3 @@ Windows-Fassung: siehe packaging/windows/BUILD.md.
 
     sudo apt install g++ cmake qt6-base-dev libqt6svg6-dev libgl1-mesa-dev
     cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-
-Tests gegen echtes GRBL in einem simulierten Chip: `cmake -B bt -DOE_SELFTEST=ON && cmake --build bt && tests/run.sh`
