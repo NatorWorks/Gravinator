@@ -17,7 +17,7 @@ Freie Software zum Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windo
 
 ## Neu: Fräsen mit Carvinator
 
-**Ab Version 1.1, sie erscheint in Kürze:** Gravinator kann jetzt auch fräsen. Mit einem Klick auf **Laser | Fräse** oben rechts öffnet sich Carvinator für die CNC 3018 und ähnliche GRBL-Maschinen.
+**Seit Version 1.1:** Gravinator kann jetzt auch fräsen. Mit einem Klick auf **Laser | Fräse** oben rechts öffnet sich Carvinator für die CNC 3018 und ähnliche GRBL-Maschinen.
 
 - Ausschneiden mit Haltestegen, V-Schrift, Taschen, Bohrungen und Platinen (Gerber- und Bohrdateien)
 - 3D-Reliefs aus Bildern; eine KI macht aus Fotos eine Höhenkarte, ganz ohne Internet
@@ -65,6 +65,15 @@ Nur AppImage: Damit der Laser ohne Administratorrechte erreichbar ist, einmal **
 6. **Rahmen abfahren**, dann **Gravur starten**.
 
 Werte für neues Material: **Laser → Materialtest erstellen**.
+
+## Carvinator: Fräsen mit der CNC 3018
+
+Oben rechts zwischen **Laser** und **Fräse** umschalten. **Vorher den Stecker des Lasers abziehen**, denn Laser und Spindel hängen am selben Ausgang der Steuerung.
+
+1. **Werkstück:** Material, Größe und Dicke eintragen.
+2. **Was soll gefräst werden?** Objekt anklicken: Ausschneiden, Öffnung, Linie, Schrift, Tasche, Bohren, 3D-Relief oder Leiterbahnen (Gerber- und Bohrdateien).
+3. **Nullpunkt:** Fräser über die vordere linke Ecke fahren und setzen.
+4. **Fräsen starten:** Das Programm nennt den Fräser und hilft, die Höhe mit einem Blatt Papier einzustellen.
 
 ## Updates
 
@@ -117,7 +126,7 @@ Windows-Fassung: siehe packaging/windows/BUILD.md.
 
 ## Spenden
 
-Der Knopf „Kaffee spendieren“ im Programm öffnet die PayPal-Spendenseite von Sascha Pape im Browser.
+Der Knopf mit der Kaffeetasse im Programm öffnet die PayPal-Spendenseite von Sascha Pape im Browser.
 
 ## Sicherheit
 

@@ -82,6 +82,9 @@ Section "$(TProg)"
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "/oname=gravinator.exe" "${EXE}"
+  SetOutPath "$INSTDIR\models"
+  File "..\..\models\depth.bin"
+  SetOutPath "$INSTDIR"
   File "/oname=LICENSE.txt" "..\..\LICENSE"
   File "..\LICENSES-THIRD-PARTY.txt"
   File "/oname=THIRD-PARTY.txt" "..\..\THIRD-PARTY.md"
@@ -136,6 +139,8 @@ FunctionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\gravinator.exe"
+  Delete "$INSTDIR\models\depth.bin"
+  RMDir "$INSTDIR\models"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\LICENSES-THIRD-PARTY.txt"
   Delete "$INSTDIR\THIRD-PARTY.txt"

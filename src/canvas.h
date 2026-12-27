@@ -18,6 +18,10 @@ class Canvas : public QWidget {
     QPointF head;
     int startMode = 0; // 0 as drawn, 1/2 the job runs at the laser head
     bool headOn = false, beam = false;
+    QSizeF stock;       // milling: size of the workpiece, else empty
+    QPixmap result;     // milling: picture of the finished workpiece
+    QRectF resultArea;  // mm
+    bool showWays = false;
     const Toolpath *preview = nullptr;
     int previewUpTo = -1;
     QPointF previewShift;
@@ -77,6 +81,12 @@ class Canvas : public QWidget {
         QTransform g;
     };
     QHash<int, CI> cache;
+    struct Pic {
+        qint64 key;
+        bool inv;
+        QPixmap pm;
+    };
+    QHash<int, Pic> pics;
     QPixmap pcache;
     QPointF pcOrg;
     double pcK = 0;

@@ -98,7 +98,7 @@ void Machine::write(const QByteArray &d) {
         if (n > 0)
             out.remove(0, n);
         else if (n < 0) {
-            lost(L("Verbindung zum Laser verloren", "Connection to the laser lost"));
+            lost(L("Verbindung zur Maschine verloren", "Connection to the machine lost"));
             return;
         } else
             return; // rest goes out as soon as the port is writable
@@ -150,7 +150,7 @@ bool Machine::handshake() {
             if (n > 0)
                 in.append(buf, n);
             else if (n < 0) {
-                deadWhy = L("Verbindung zum Laser verloren", "Connection to the laser lost");
+                deadWhy = L("Verbindung zur Maschine verloren", "Connection to the machine lost");
                 return false;
             }
             int k = in.indexOf("Grbl ");
@@ -168,8 +168,8 @@ bool Machine::handshake() {
         if (quit)
             return false;
     }
-    deadWhy = L("Kein GRBL gefunden. Ist der Laser eingeschaltet und der richtige Anschluss gewählt?",
-                "No GRBL found. Is the laser switched on and the right port selected?");
+    deadWhy = L("Kein GRBL gefunden. Ist die Maschine eingeschaltet und der richtige Anschluss gewählt?",
+                "No GRBL found. Is the machine switched on and the right port selected?");
     return false;
 }
 
@@ -202,7 +202,7 @@ void Machine::run() {
     }
     while (!quit && !dead) {
         if (!portWait(fd, !out.isEmpty(), 20, &waker)) {
-            lost(L("Verbindung zum Laser verloren (USB getrennt?)", "Connection to the laser lost (USB unplugged?)"));
+            lost(L("Verbindung zur Maschine verloren (USB getrennt?)", "Connection to the machine lost (USB unplugged?)"));
             break;
         }
         char buf[2048];
@@ -210,7 +210,7 @@ void Machine::run() {
         while ((n = portRead(fd, buf, sizeof buf)) > 0)
             in.append(buf, n);
         if (n < 0) {
-            lost(L("Verbindung zum Laser verloren", "Connection to the laser lost"));
+            lost(L("Verbindung zur Maschine verloren", "Connection to the machine lost"));
             break;
         }
         int k;
@@ -282,7 +282,7 @@ void Machine::run() {
             write("?");
         }
         if (booted && lastStat && now - lastStat > 6000)
-            lost(L("Der Laser antwortet nicht mehr", "The laser stopped responding"));
+            lost(L("Die Maschine antwortet nicht mehr", "The machine stopped responding"));
         if (m_job && jobNext == job.size() && fl.isEmpty() && idleSeen >= 2) {
             m_job = false;
             emit progress(job.size(), job.size());
@@ -385,6 +385,8 @@ void Machine::handleReq(Req &r) {
         failJob(L("Not-Stopp ausgelöst", "Emergency stop"));
         break;
     case Req::FocusOn: {
+        if (m_mill)
+            break;
         if (m_job || (st.base() != "Idle" && !m_focus)) {
             emit info(L("Fokuslaser geht nur im Ruhezustand", "The focus laser only works when idle"));
             break;
@@ -627,7 +629,7 @@ void Machine::parseStatus(const QByteArray &raw) {
     else
         idleSeen = 0;
     // without laser mode GRBL would keep burning in one spot while paused
-    if (st.state == "Hold:0" && gs(settings, 32, 0) == 0 && m_ver >= 11 && !holdLaserSent && !stopping) {
+    if (st.state == "Hold:0" && gs(settings, 32, 0) == 0 && m_ver >= 11 && !m_mill && !holdLaserSent && !stopping) {
         holdLaserSent = true;
         write(QByteArray(1, char(0x9E)));
     }

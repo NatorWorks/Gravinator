@@ -3,6 +3,7 @@
 #pragma once
 #include "canvas.h"
 #include "machine.h"
+#include "mill.h"
 #include "model.h"
 #include "toolpath.h"
 #include <QMainWindow>
@@ -21,6 +22,8 @@ class QProgressBar;
 class QPlainTextEdit;
 class QLineEdit;
 class QToolBar;
+class QButtonGroup;
+class QVBoxLayout;
 class QDockWidget;
 class QTimer;
 
@@ -45,11 +48,68 @@ class MainWindow : public QMainWindow {
     void connectLaser();
     void setLanguage(const QString &lang); // takes effect at once, the connection stays open
 
+    bool mill = false; // router instead of laser
+    void setMill(bool on);
+    MillOptions millOptions() const;
+
+#ifdef OE_SELFTEST
+    Canvas *cv_() { return cv; }
+    bool zeroZ_() const { return zeroZ; }
+    QVector<QByteArray> limitSpindle_(const QVector<QByteArray> &l) const { return limitSpindle(l); }
+    friend void uiMill(MainWindow *);
+    friend void uiShots(MainWindow *);
+#endif
+
   protected:
     void closeEvent(QCloseEvent *) override;
 
   private:
     void buildUi();
+    void rebuild();
+    // milling, see millpanel.cpp
+    void buildMillLeft(QVBoxLayout *v);
+    void buildMillObj(QVBoxLayout *v);
+    void buildMillRight(QVBoxLayout *v);
+    void buildMillJob(QVBoxLayout *v);
+    void millDefaults(Obj &o, int op) const;
+    void loadMill();
+    void applyMill(QObject *src);
+    void millChanged();
+    void updateMillState(bool idle);
+    bool makeMillJob();
+    bool millPreview(bool on);
+    bool heightDialog(const MillStep *s, int step, int of);
+    void startMill();
+    void nextMill();
+    void millDone(bool ok);
+    void millFrame();
+    void spindleTest();
+    void exportMill();
+    void reliefAi();
+    void ownTools();
+    void millPrefs();
+    QByteArray millUp() const; // to the safe height
+    void setBed(QSizeF s);
+    void syncStock(); // no own size chosen: the workpiece is as large as the work area
+    void millGuide();
+    void openBoard(const QStringList &files);
+    void restoreLaserMode();
+    bool ensureMillMode();
+    bool millLift();
+    QVector<QByteArray> limitSpindle(QVector<QByteArray> l) const;
+    MillJob millJob;
+    int millIdx = 0;
+    bool millRun = false, zeroXY = false, zeroZ = false, zAgain = false;
+    QString zTool; // the bit the height was set for
+    QGroupBox *gStock, *gMill, *gZero;
+    QComboBox *millMat, *toolB, *fineB;
+    QDoubleSpinBox *sW, *sH, *sT, *deep, *feedS, *stepS;
+    QSpinBox *lanesB;
+    QCheckBox *thru, *tabsC, *invC;
+    QButtonGroup *opGroup;
+    QLabel *lPick, *lDeep, *lFine, *lLanes, *lZero, *lMill, *lOvPn;
+    QWidget *millForm, *millJobW;
+    QPushButton *aiB, *bXY, *bHeight, *bSpin, *bZero, *bZ0;
     void buildMenus();
     QWidget *buildLeft();
     QWidget *buildRight();

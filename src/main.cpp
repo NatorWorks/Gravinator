@@ -32,7 +32,10 @@ QToolBar { background: #24282D; border: 0; border-bottom: 1px solid #14161A; pad
 QToolButton { color: #D9DEE3; padding: 6px 10px; border-radius: 5px; background: transparent; border: 0; }
 QToolButton:hover { background: #343A41; } QToolButton:checked { background: #2F6FED; color: white; } QToolButton:disabled { color: #636B74; }
 QToolButton#lang { padding: 6px 8px; font-weight: 600; }
-QToolButton#coffee { background: #FFD43B; color: #1D1505; font-weight: 600; padding: 6px 14px; margin-right: 8px; } QToolButton#coffee:hover { background: #FFE066; } QToolButton#coffee:pressed { background: #E8BD20; }
+QToolButton#coffee { background: #FFD43B; color: #1D1505; font-weight: 600; padding: 3px 10px; margin-right: 8px; } QToolButton#coffee:hover { background: #FFE066; } QToolButton#coffee:pressed { background: #E8BD20; }
+QToolButton#op { background: #343A42; border: 1px solid #454D57; padding: 4px 6px; text-align: left; } QToolButton#op:hover { background: #404852; } QToolButton#op:checked { background: #2F6FED; border-color: #6FA3FF; }
+QToolButton#more { padding: 4px 2px; color: #AEB7C0; } QToolButton#more:checked { background: transparent; color: #D9DEE3; }
+QToolButton#mode { padding: 3px 16px; font-weight: 600; background: #343A41; border-radius: 0; } QToolButton#mode:checked { background: #2F6FED; color: white; }
 QMenuBar { background: #24282D; } QWidget#appname, QWidget#appname QLabel { background: transparent; font-weight: 600; } QMenuBar::item { padding: 5px 10px; background: transparent; } QMenuBar::item:selected { background: #343A41; }
 QGroupBox { border: 1px solid #383E46; border-radius: 7px; margin-top: 9px; padding: 10px 8px 8px 8px; font-weight: 600; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #C4CBD2; }
 QPushButton { background: #383F47; border: 1px solid #48505A; border-radius: 5px; padding: 6px 10px; color: #E8EBEE; } QPushButton:hover { background: #434B55; } QPushButton:pressed { background: #2C3238; } QPushButton:disabled { color: #6D757E; background: #2C3136; border-color: #363C43; }
@@ -158,8 +161,10 @@ int main(int argc, char **argv) {
 #ifdef OE_SELFTEST
     extern void uiTest(MainWindow *);
     extern void uiFlow(MainWindow *);
+    extern void uiMill(MainWindow *);
+    extern void uiShots(MainWindow *);
     if (qEnvironmentVariableIsSet("OE_UITEST"))
-        QTimer::singleShot(500, &w, [&] { qgetenv("OE_UITEST") == "2" ? uiFlow(&w) : uiTest(&w); });
+        QTimer::singleShot(500, &w, [&] { qgetenv("OE_UITEST") == "4" ? uiShots(&w) : qgetenv("OE_UITEST") == "3" ? uiMill(&w) : qgetenv("OE_UITEST") == "2" ? uiFlow(&w) : uiTest(&w); });
 #endif
     return app.exec();
 }

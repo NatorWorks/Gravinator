@@ -1,5 +1,23 @@
 # Änderungen
 
+## 1.1 (28.12.2026)
+
+### Neu: Carvinator – Fräsen mit der CNC 3018
+- Umschalter „Laser | Fräse“ oben rechts.
+- Ausschneiden mit Haltestegen, Öffnungen, Linien, V-Schrift, Taschen und Bohrungen.
+- 3D-Reliefs aus Bildern. Eine KI macht aus Fotos eine Höhenkarte, ganz ohne Internet.
+- Platinen fräsen: Import von Gerber- und Bohrdateien.
+- Vorschau des fertigen Werkstücks mit Fräsern und Dauer.
+- Vorschläge für Fräser, Tempo und Tiefe je nach Material, eigene Fräser möglich.
+- Höhe einstellen mit einem Blatt Papier, auch bei jedem Fräserwechsel.
+- Drehzahl von 20 bis 100 % einstellbar, auch während des Fräsens.
+- Eigene Einstellungen, zum Beispiel sichere Höhe und Anlaufzeit der Spindel.
+- Vor dem Fräsen immer den Stecker des Lasers abziehen.
+
+### Verbessert
+- Die Arbeitsfläche gilt für Laser und Fräse gemeinsam. Selbst eingetragene Maße bleiben beim Verbinden erhalten.
+- Der Spendenknopf zeigt nur noch eine Kaffeetasse.
+
 ## 1.0.1 (27.12.2026)
 - Oben links im Fenster stehen jetzt das Programmsymbol und der Name.
 - Das Fenster startet jetzt maximiert.

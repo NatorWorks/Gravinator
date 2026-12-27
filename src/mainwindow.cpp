@@ -44,6 +44,8 @@ MainWindow::MainWindow() {
     qRegisterMetaType<MachineStatus>();
     qRegisterMetaType<GrblSettings>();
     cfg.setValue("startMode", 0); // every session starts with "as drawn", so what you see is what you get
+    mill = cfg.value("millMode").toBool();
+    mc.setMill(mill);
     buildUi();
     const QSize scr = QGuiApplication::primaryScreen()->availableSize();
     resize(qMin(1320, scr.width()), qMin(860, scr.height() - 40)); // room for the title bar
@@ -91,8 +93,13 @@ void MainWindow::setLanguage(const QString &lang) {
     applyLanguage(lang);
     if (before == g_english)
         return;
+    rebuild();
+    statusBar()->showMessage(L("Sprache: Deutsch", "Language: English"), 4000);
+}
+void MainWindow::rebuild() {
     // Build all controls anew in the other language. Drawing, undo steps and laser connection belong to the window and stay.
-    cfg.setValue("startMode", startBox->currentIndex());
+    if (startBox->isVisibleTo(startBox->parentWidget()))
+        cfg.setValue("startMode", startBox->currentIndex());
     cfg.setValue("frameBeam", frameBeam->isChecked());
     cfg.setValue("baud", baud());
     const QSet<int> sel = cv->sel;
@@ -127,7 +134,6 @@ void MainWindow::setLanguage(const QString &lang) {
     else if (mc.isRunning())
         bConn->setText(L("Abbrechen", "Cancel"));
     setFocusUi(mc.focusOn());
-    statusBar()->showMessage(L("Sprache: Deutsch", "Language: English"), 4000);
     setUpdatesEnabled(true);
 }
 
@@ -138,15 +144,35 @@ void MainWindow::buildUi() {
     cv->bed = {cfg.value("bedW", 300).toDouble(), cfg.value("bedH", 300).toDouble()};
     simBar = new QWidget;
     {
-        auto *h = new QHBoxLayout(simBar);
-        h->setContentsMargins(10, 4, 10, 4);
+        auto *box = new QVBoxLayout(simBar);
+        box->setContentsMargins(10, 4, 10, 4);
+        lMill = new QLabel; // bits, duration and notes of the milling job
+        lMill->setWordWrap(true);
+        lMill->setVisible(mill);
+        box->addWidget(lMill);
+        auto *h = new QHBoxLayout;
+        box->addLayout(h);
         simL = new QLabel;
         simS = sld(0, 1, 1);
-        h->addWidget(new QLabel(L("Ablauf", "Progress")));
+        if (!mill)
+            h->addWidget(new QLabel(L("Ablauf", "Progress")));
         h->addWidget(simS, 1);
+        if (mill) {
+            auto *ways = new QCheckBox(L("Fräswege zeigen", "Show tool paths"));
+            ways->setObjectName("ways");
+            connect(ways, &QCheckBox::toggled, this, [this](bool on) {
+                cv->showWays = on;
+                simS->setVisible(on);
+                cv->update();
+            });
+            h->addWidget(ways);
+            simS->hide();
+        }
         h->addWidget(simL);
     }
     simBar->hide();
+    if (mill)
+        cv->stock = millOptions().stock;
     auto *mid = new QWidget;
     {
         auto *v = new QVBoxLayout(mid);
@@ -185,9 +211,11 @@ void MainWindow::buildUi() {
     connect(cv, &Canvas::contextMenu, this, [this](QPoint g, QPointF mm) {
         QMenu m;
         auto *a = m.addAction(
-            L("Laser hierher bewegen (%1 / %2)", "Move laser here (%1 / %2)").arg(mm.x(), 0, 'f', 1).arg(mm.y(), 0, 'f', 1));
+            (mill ? L("Fräse hierher bewegen (%1 / %2)", "Move router here (%1 / %2)") : L("Laser hierher bewegen (%1 / %2)", "Move laser here (%1 / %2)")).arg(mm.x(), 0, 'f', 1).arg(mm.y(), 0, 'f', 1));
         a->setEnabled(mc.isOpen() && st.base() == "Idle" && !mc.jobActive());
         connect(a, &QAction::triggered, this, [this, mm] {
+            if (mill && !millLift())
+                return;
             mc.command("G90G0X" + QByteArray::number(mm.x(), 'f', 3) + "Y" + QByteArray::number(mm.y(), 'f', 3));
         });
         if (!cv->sel.isEmpty()) {
@@ -218,6 +246,7 @@ void MainWindow::buildUi() {
 
     connect(&mc, &Machine::opened, this, [this](QString v) {
         grblVersion = v;
+        zeroXY = zeroZ = false; // connecting restarts the controller, it no longer knows where it stands
         bConn->setText(L("Trennen", "Disconnect"));
         statusBar()->showMessage(L("Verbunden mit GRBL %1", "Connected to GRBL %1").arg(v), 6000);
         updateState();
@@ -238,10 +267,16 @@ void MainWindow::buildUi() {
     connect(&mc, &Machine::settingsRead, this, [this](GrblSettings s) {
         grbl = s;
         double w = gs(s, 130, 0), h = gs(s, 131, 0);
-        if (w > 5 && h > 5 && QSizeF(w, h) != cv->bed) {
+        restoreLaserMode();
+        // the size in the controller counts at first and whenever it was changed there, not on every connect
+        const QSizeF seen = cfg.value("bedSeen").toSizeF(), now(w, h);
+        const bool fresh = seen.isValid() ? seen != now : !cfg.value("bedUser").toBool();
+        cfg.setValue("bedSeen", now);
+        if (fresh && w > 5 && h > 5 && QSizeF(w, h) != cv->bed) {
             cv->bed = {w, h};
             cfg.setValue("bedW", w);
             cfg.setValue("bedH", h);
+            syncStock();
             cv->fit();
         }
         lFocusV->setText(QString("%1 %").arg(QLocale().toString(focusPercent(), 'f', 1)));
@@ -251,7 +286,7 @@ void MainWindow::buildUi() {
         st = s;
         cv->head = {s.wx, s.wy};
         cv->headOn = true;
-        cv->beam = mc.focusOn() || (s.base() == "Run" && s.spindle > 0);
+        cv->beam = mc.focusOn() || (!mill && s.base() == "Run" && s.spindle > 0);
         cv->update();
         lPos->setText(
             QString("X %1  Y %2  Z %3")
@@ -279,6 +314,7 @@ void MainWindow::buildUi() {
                                                 {6, "Homing aborted."},
                                                 {8, "Homing: limit switch stayed active."},
                                                 {9, "Homing: no limit switch found."}};
+        zeroXY = zeroZ = false;
         con_->appendPlainText(QString("ALARM %1").arg(n));
         statusBar()->showMessage(QString("Alarm %1: ").arg(n) + QString::fromUtf8((g_english ? en : de).value(n, "")), 15000);
         updateState();
@@ -303,6 +339,8 @@ void MainWindow::buildUi() {
             QApplication::beep();
         }
         QApplication::alert(this);
+        if (millRun)
+            QTimer::singleShot(0, this, [this, ok] { millDone(ok); });
     });
     tick = new QTimer(this);
     tick->setInterval(500);
@@ -335,7 +373,12 @@ QWidget *MainWindow::buildLeft() {
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     list->setMinimumHeight(84);
     list->setMaximumHeight(130);
-    v->addWidget(new QLabel("<b>" + L("Objekte – Gravur von oben nach unten", "Objects – engraved top to bottom") + "</b>"));
+    buildMillLeft(v);
+    gStock->setVisible(mill);
+    v->addWidget(new QLabel("<b>" + (mill ? L("Objekte", "Objects") : L("Objekte – Gravur von oben nach unten", "Objects – engraved top to bottom")) +
+                            "</b>"));
+    if (mill)
+        list->setMaximumHeight(84);
     v->addWidget(list);
     connect(list, &QListWidget::itemSelectionChanged, this, [this] {
         if (loading)
@@ -391,6 +434,12 @@ QWidget *MainWindow::buildLeft() {
         if (g_english)
             static_cast<QLabel *>(g->itemAtPosition(1, 0)->widget())->setText("W");
     }
+    buildMillObj(v);
+    gMill->setVisible(mill);
+    bText = btn(L("Text bearbeiten …", "Edit text …"));
+    connect(bText, &QPushButton::clicked, this, [this] { addText(true); });
+    if (mill)
+        v->addWidget(bText);
     v->addWidget(gGeo);
     gLaser = new QGroupBox(L("Laser für dieses Objekt", "Laser for this object"));
     {
@@ -452,6 +501,7 @@ QWidget *MainWindow::buildLeft() {
         materials(0);
     }
     v->addWidget(gLaser);
+    gLaser->setVisible(!mill);
     gImg = new QGroupBox(L("Bild", "Image"));
     {
         auto *g = new QGridLayout(gImg);
@@ -484,9 +534,8 @@ QWidget *MainWindow::buildLeft() {
         connect(bTrace, &QPushButton::clicked, this, &MainWindow::traceSel);
     }
     v->addWidget(gImg);
-    bText = btn(L("Text bearbeiten …", "Edit text …"));
-    connect(bText, &QPushButton::clicked, this, [this] { addText(true); });
-    v->addWidget(bText);
+    if (!mill)
+        v->addWidget(bText);
     v->addStretch();
     connect(pwS, &QSlider::valueChanged, this, [this](int x) {
         if (!loading)
@@ -590,7 +639,8 @@ QWidget *MainWindow::buildRight() {
         });
     }
     v->addWidget(gFocus);
-    gJog = new QGroupBox(L("Laser bewegen", "Move laser"));
+    gFocus->setVisible(!mill);
+    gJog = new QGroupBox(mill ? L("Fräse bewegen", "Move router") : L("Laser bewegen", "Move laser"));
     {
         auto *l = new QVBoxLayout(gJog);
         auto *g = new QGridLayout;
@@ -604,7 +654,10 @@ QWidget *MainWindow::buildRight() {
                 g->addWidget(b, r, c);
                 if (r == 1 && c == 1) {
                     b->setToolTip(L("Zum Nullpunkt fahren", "Go to the origin"));
-                    connect(b, &QPushButton::clicked, this, [this] { mc.command("G90G0X0Y0"); });
+                    connect(b, &QPushButton::clicked, this, [this] {
+                        if (!mill || millLift())
+                            mc.command("G90G0X0Y0");
+                    });
                 } else {
                     int dx = c - 1, dy = 1 - r;
                     connect(b, &QPushButton::pressed, this, [=, this] { jog(dx, dy, true); });
@@ -622,7 +675,11 @@ QWidget *MainWindow::buildRight() {
         auto *z =
             btn(L("Nullpunkt hier", "Set origin here"), L("Legt die linke untere Ecke des Werkstücks auf die aktuelle Position",
                                                           "Puts the lower left corner of the workpiece at the current position"));
-        connect(z, &QPushButton::clicked, this, [this] { mc.command("G10L20P1X0Y0"); });
+        connect(z, &QPushButton::clicked, this, [this] {
+            mc.command("G10L20P1X0Y0");
+            zeroXY = true;
+        });
+        z->setVisible(!mill); // step 3 has it
         side->addWidget(stepBox);
         side->addWidget(jogF);
         side->addWidget(z);
@@ -642,6 +699,7 @@ QWidget *MainWindow::buildRight() {
             connect(b, &QPushButton::released, this, [this, d = d] { jogZ(d, false); });
         }
         connect(z0, &QPushButton::clicked, this, [this] { mc.command("G10L20P1Z0"); });
+        z0->setVisible(!mill); // step 3 does it with the paper
         stepZ = new QComboBox;
         for (double x : {0.01, 0.05, 0.1, 0.5, 1., 5., 10.})
             stepZ->addItem(QLocale().toString(x) + " mm", x);
@@ -667,16 +725,21 @@ QWidget *MainWindow::buildRight() {
         l->addLayout(h2);
     }
     v->addWidget(gJog);
+    buildMillRight(v);
+    gZero->setVisible(mill);
     QFrame *footer = nullptr;
-    gJob = new QGroupBox(L("Auftrag", "Job"));
+    gJob = new QGroupBox(mill ? L("4  Fräsen", "4  Milling") : L("Auftrag", "Job"));
     {
         auto *l = new QVBoxLayout(gJob);
         startBox = new QComboBox;
         startBox->addItems({L("Position: wie gezeichnet", "Position: as drawn"),
                             L("Position: ab Laserkopf (unten links)", "Position: from the laser head (bottom left)"),
                             L("Position: ab Laserkopf (Mitte)", "Position: from the laser head (center)")});
-        startBox->setCurrentIndex(cfg.value("startMode", 0).toInt());
+        startBox->setCurrentIndex(mill ? 0 : cfg.value("startMode", 0).toInt());
         l->addWidget(startBox);
+        startBox->setVisible(!mill);
+        buildMillJob(l);
+        millJobW->setVisible(mill);
         auto *hint = new QLabel(L("Graviert wird im orangen Rahmen am Laserkopf, nicht an der gezeichneten Stelle.",
                                   "The job runs in the orange frame at the laser head, not where it is drawn."));
         hint->setObjectName("hint");
@@ -696,8 +759,9 @@ QWidget *MainWindow::buildRight() {
         frameBeam->setChecked(cfg.value("frameBeam", true).toBool());
         h->addWidget(bFrame, 1);
         h->addWidget(frameBeam);
+        frameBeam->setVisible(!mill);
         l->addLayout(h);
-        bStart = btn(L("Gravur starten", "Start engraving"));
+        bStart = btn(mill ? L("Fräsen starten …", "Start milling …") : L("Gravur starten", "Start engraving"));
         bStart->setObjectName("primary");
         bStart->setMinimumHeight(40);
         footer = new QFrame; // always visible, however small the window is
@@ -729,7 +793,8 @@ QWidget *MainWindow::buildRight() {
             x->setMinimumWidth(42);
             x->setAlignment(Qt::AlignRight);
         }
-        g->addWidget(new QLabel(L("Stärke jetzt", "Power now")), 0, 0);
+        lOvPn = new QLabel(mill ? L("Drehzahl jetzt", "Spindle now") : L("Stärke jetzt", "Power now"));
+        g->addWidget(lOvPn, 0, 0);
         g->addWidget(ovP, 0, 1);
         g->addWidget(lOvP, 0, 2);
         g->addWidget(new QLabel(L("Tempo jetzt", "Speed now")), 1, 0);
@@ -840,6 +905,27 @@ void MainWindow::buildMenus() {
     row->addWidget(logo);
     row->addWidget(new QLabel("Gravinator"));
     menuBar()->setCornerWidget(brand, Qt::TopLeftCorner);
+    // laser or router: always visible at the top right
+    auto *sw = new QWidget;
+    auto *sr = new QHBoxLayout(sw);
+    sr->setContentsMargins(8, 1, 10, 1);
+    sr->setSpacing(1);
+    for (bool m : {false, true}) {
+        auto *b = new QToolButton;
+        b->setObjectName("mode");
+        b->setProperty("mill", m);
+        b->setText(m ? L("Fräse", "Router") : L("Laser", "Laser"));
+        b->setToolTip(m ? L("Carvinator: Fräsen mit der CNC-Spindel", "Carvinator: milling with the CNC spindle")
+                        : L("Gravieren und schneiden mit dem Laser", "Engraving and cutting with the laser"));
+        b->setCheckable(true);
+        b->setChecked(m == mill);
+        connect(b, &QToolButton::clicked, this, [this, b, m] {
+            b->setChecked(m == mill);
+            QTimer::singleShot(0, qApp, [this, m] { setMill(m); }); // this button is rebuilt too
+        });
+        sr->addWidget(b);
+    }
+    menuBar()->setCornerWidget(sw, Qt::TopRightCorner);
     auto *tb = addToolBar("main");
     tb->setMovable(false);
     tb->setObjectName("tb");
@@ -893,14 +979,14 @@ void MainWindow::buildMenus() {
     add(e, L("Waagrecht spiegeln", "Mirror horizontally"), QKeySequence("Ctrl+H"), [this] { arrange(0); });
     add(e, L("Senkrecht spiegeln", "Mirror vertically"), QKeySequence("Ctrl+Shift+H"), [this] { arrange(1); });
     add(e, L("Um 90° drehen", "Rotate by 90°"), QKeySequence("Ctrl+R"), [this] { arrange(2); });
-    add(e, L("In die Mitte der Fläche", "Center on the bed"), QKeySequence("Ctrl+M"), [this] { arrange(3); });
+    add(e, mill ? L("In die Mitte des Werkstücks", "Center on the workpiece") : L("In die Mitte der Fläche", "Center on the bed"), QKeySequence("Ctrl+M"), [this] { arrange(3); });
     add(e, L("An den Nullpunkt", "To the origin"), QKeySequence("Ctrl+0"), [this] { arrange(4); });
     add(e, L("Früher gravieren", "Engrave earlier"), QKeySequence("Ctrl+Up"), [this] { arrange(5); });
     add(e, L("Später gravieren", "Engrave later"), QKeySequence("Ctrl+Down"), [this] { arrange(6); });
     tb->addSeparator();
     auto *vw = menuBar()->addMenu(L("&Ansicht", "&View"));
     aPrev = add(
-        vw, L("Laserweg-Vorschau", "Laser path preview"), QKeySequence("P"), [this] { setPreview(aPrev->isChecked()); }, true,
+        vw, mill ? L("Vorschau des Ergebnisses", "Preview of the result") : L("Laserweg-Vorschau", "Laser path preview"), QKeySequence("P"), [this] { setPreview(aPrev->isChecked()); }, true,
         L("Vorschau", "Preview"));
     aPrev->setCheckable(true);
     add(
@@ -918,12 +1004,12 @@ void MainWindow::buildMenus() {
     vw->addAction(dk);
     dk->setIconText(L("Konsole", "Console"));
     tb->addAction(dk);
-    auto *la = menuBar()->addMenu(L("&Laser", "&Laser"));
+    auto *la = menuBar()->addMenu(mill ? L("F&räse", "&Router") : L("&Laser", "&Laser"));
     auto need = [this](auto fn) {
         return [this, fn] {
             if (!mc.isOpen()) {
                 QMessageBox::information(this, "Gravinator",
-                                         L("Bitte zuerst mit dem Laser verbinden.", "Please connect to the laser first."));
+                                         L("Bitte zuerst mit der Maschine verbinden.", "Please connect to the machine first."));
                 return;
             }
             fn();
@@ -932,7 +1018,10 @@ void MainWindow::buildMenus() {
     add(la, L("GRBL aktualisieren …", "Update GRBL …"), {}, [this] { firmwareDialog(this); });
     add(la, L("GRBL-Einstellungen …", "GRBL settings …"), {}, need([this] { grblDialog(this); }));
     add(la, L("Maße kalibrieren …", "Calibrate dimensions …"), {}, need([this] { calibrateDialog(this); }));
-    add(la, L("Materialtest erstellen …", "Create material test …"), {}, [this] { materialTestDialog(this); });
+    if (mill)
+        add(la, L("Eigene Fräser …", "Own bits …"), {}, [this] { ownTools(); });
+    else
+        add(la, L("Materialtest erstellen …", "Create material test …"), {}, [this] { materialTestDialog(this); });
     la->addSeparator();
     add(la, L("G-Code unverändert senden …", "Send G-code unchanged …"), {}, need([this] { sendRaw(); }));
     la->addSeparator();
@@ -951,6 +1040,8 @@ void MainWindow::buildMenus() {
     }
     auto *h = menuBar()->addMenu(L("&Hilfe", "&Help"));
     add(h, L("Kurzanleitung", "Quick guide"), QKeySequence::HelpContents, [this] {
+        if (mill)
+            return millGuide();
         QMessageBox m(this);
         m.setWindowTitle(L("Kurzanleitung", "Quick guide"));
         m.setTextFormat(Qt::RichText);
@@ -987,9 +1078,12 @@ void MainWindow::buildMenus() {
     tb->addWidget(sp);
     auto *cf = new QToolButton;
     cf->setObjectName("coffee");
-    cf->setText(L("Kaffee spendieren", "Donate a coffee"));
-    cf->setToolTip(L("Gravinator mit einer Spende über PayPal unterstützen (öffnet den Browser)",
-                     "Support Gravinator with a PayPal donation (opens the browser)"));
+    cf->setIcon(QIcon(":/coffee.svg"));
+    cf->setIconSize({24, 24});
+    cf->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    cf->setAccessibleName(L("Kaffee spendieren", "Donate a coffee"));
+    cf->setToolTip(L("Kaffee spendieren: Gravinator mit einer Spende über PayPal unterstützen (öffnet den Browser)",
+                     "Donate a coffee: support Gravinator with a PayPal donation (opens the browser)"));
     cf->setCursor(Qt::PointingHandCursor);
     connect(cf, &QToolButton::clicked, this, [this] { donate(); });
     tb->addWidget(cf);
@@ -1062,8 +1156,8 @@ void MainWindow::connectLaser() {
     if (mc.isRunning()) {
         if (mc.jobActive() &&
             QMessageBox::question(this, "Gravinator",
-                                  L("Der Laser arbeitet noch. Auftrag abbrechen und trennen?",
-                                    "The laser is still working. Stop the job and disconnect?")) != QMessageBox::Yes)
+                                  L("Die Maschine arbeitet noch. Auftrag abbrechen und trennen?",
+                                    "The machine is still working. Stop the job and disconnect?")) != QMessageBox::Yes)
             return;
         mc.close();
         return;
@@ -1119,7 +1213,7 @@ void MainWindow::loadProps() {
     bool has = o;
     for (QWidget *g : {gGeo, gLaser})
         g->setEnabled(has);
-    gImg->setVisible(has && o->kind == Obj::Image);
+    gImg->setVisible(has && o->kind == Obj::Image && !mill);
     bText->setVisible(has && o->isText);
     if (o) {
         QRectF b = o->bounds();
@@ -1161,6 +1255,7 @@ void MainWindow::loadProps() {
         thr->setVisible(th);
         lThr->setVisible(th);
     }
+    loadMill();
     loading = false;
 }
 void MainWindow::applyProps(QObject *s) {
@@ -1242,7 +1337,7 @@ void MainWindow::applyProps(QObject *s) {
 void MainWindow::touch() {
     dirty = true;
 
-    if (cv->preview) {
+    if (cv->preview || !cv->result.isNull()) {
         aPrev->setChecked(false);
         setPreview(false);
     }
@@ -1280,11 +1375,23 @@ void MainWindow::addObjects(const Doc &d, bool place) {
         return;
     snapshot();
     Doc n = d;
+    if (mill)
+        for (auto &o : n) {
+            if (o.kind == Obj::Image && qMax(o.w, o.h) > 0) { // a relief of a whole photo would take days
+                double k = qMin(1.0, qMin(cv->stock.width() * 0.9 / o.w, cv->stock.height() * 0.9 / o.h));
+                o.w *= k;
+                o.h *= k;
+            }
+            if (o.m.op == MillParams::Auto)
+                if (int op = millOpOf(o); op != MillParams::Auto)
+                    millDefaults(o, op);
+        }
     QRectF b = docBounds(n);
+    const QSizeF bed = mill ? cv->stock : cv->bed;
     cv->sel.clear();
     if (place) {
-        double x = cv->bed.width() / 2 - b.center().x(), y = cv->bed.height() / 2 - b.center().y();
-        if (b.width() > cv->bed.width() || b.height() > cv->bed.height()) {
+        double x = bed.width() / 2 - b.center().x(), y = bed.height() / 2 - b.center().y();
+        if (b.width() > bed.width() || b.height() > bed.height()) {
             x = -b.left();
             y = -b.top();
         }
@@ -1301,7 +1408,12 @@ void MainWindow::addObjects(const Doc &d, bool place) {
     refreshList();
     loadProps();
 }
-void MainWindow::openFiles(const QStringList &fs) {
+void MainWindow::openFiles(const QStringList &all) {
+    QStringList fs, board;
+    for (auto &f : all)
+        (isBoardFile(f) ? board : fs) << f;
+    if (!board.isEmpty())
+        openBoard(board);
     for (auto &f : fs) {
         QString err, warn;
         if ((f.endsWith(".gravi", Qt::CaseInsensitive) || f.endsWith(".oeng", Qt::CaseInsensitive))) {
@@ -1342,7 +1454,8 @@ void MainWindow::importDialog() {
     auto f = QFileDialog::getOpenFileNames(
         this, L("Importieren", "Import"), cfg.value("dir").toString(),
         L("Alle unterstützten Dateien", "All supported files") +
-            " (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.svgz *.dxf *.nc *.gcode *.gc *.ngc *.tap *.cnc);;" +
+            " (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.svgz *.dxf *.nc *.gcode *.gc *.ngc *.tap *.cnc *.gbr *.ger *.gtl *.gbl *.gko *.gm1 *.drl *.xln);;" +
+            L("Platine: Gerber und Bohrdateien", "Circuit board: Gerber and drill files") + " (*.gbr *.ger *.gtl *.gbl *.gko *.gm1 *.gml *.drl *.xln *.exc *.txt);;" +
             L("Alle Dateien", "All files") + " (*)");
     if (f.isEmpty())
         return;
@@ -1474,8 +1587,8 @@ void MainWindow::arrange(int w) {
                 o.cy = c.y() + x;
                 o.rot = std::remainder(o.rot + 90, 360);
             } else if (w == 3) {
-                o.cx += cv->bed.width() / 2 - c.x();
-                o.cy += cv->bed.height() / 2 - c.y();
+                o.cx += (mill ? cv->stock : cv->bed).width() / 2 - c.x();
+                o.cy += (mill ? cv->stock : cv->bed).height() / 2 - c.y();
             } else if (w == 4) {
                 o.cx -= b.left();
                 o.cy -= b.top();
@@ -1583,6 +1696,8 @@ JobOptions MainWindow::options() const {
     return o;
 }
 void MainWindow::exportGcode() {
+    if (mill)
+        return exportMill();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     Toolpath t = generate(doc, options());
     QApplication::restoreOverrideCursor();
@@ -1606,7 +1721,13 @@ void MainWindow::exportGcode() {
     QMessageBox::warning(this, "Gravinator", s.errorString());
 }
 void MainWindow::setPreview(bool on) {
-    if (on) {
+    if (mill) {
+        on = millPreview(on);
+        aPrev->setChecked(on);
+        cv->showWays = false;
+        if (auto *w = simBar->findChild<QCheckBox *>("ways"))
+            w->setChecked(false);
+    } else if (on) {
         QApplication::setOverrideCursor(Qt::WaitCursor);
         prev = generate(doc, options());
         QApplication::restoreOverrideCursor();
@@ -1625,6 +1746,8 @@ void MainWindow::setPreview(bool on) {
         simS->setPageStep(qMax(1, int(prev.moves.size() / 50)));
         simL->setText(
             L("Dauer etwa %1 · %2 Zeilen G-Code", "About %1 · %2 lines of G-code").arg(hms(prev.seconds)).arg(prev.lines.size()));
+        if (mill)
+            simL->setText(L("%1 Zeilen G-Code", "%1 lines of G-code").arg(prev.lines.size()));
     }
     cv->invalidatePreview();
 }
@@ -1689,11 +1812,13 @@ void MainWindow::startJob() {
         return;
     if (st.base() != "Idle") {
         QMessageBox::information(this, "Gravinator",
-                                 L("Der Laser ist nicht bereit (%1). Bitte zuerst entsperren oder eine Referenzfahrt machen.",
-                                   "The laser is not ready (%1). Please unlock or home first.")
+                                 L("Die Maschine ist nicht bereit (%1). Bitte zuerst entsperren oder eine Referenzfahrt machen.",
+                                   "The machine is not ready (%1). Please unlock or home first.")
                                      .arg(st.state));
         return;
     }
+    if (mill)
+        return startMill();
     if (mc.focusOn())
         mc.focus(false);
     if (!ensureLaserMode())
@@ -1749,7 +1874,21 @@ void MainWindow::startJob() {
     if (m.clickedButton() == y && mc.isOpen())
         launch(t.lines, t.seconds);
 }
+// before moving sideways: up to the safe height. Without a known height the user has to look.
+bool MainWindow::millLift() {
+    if (zeroZ) {
+        if (st.wz < millOptions().safeZ)
+            mc.command(millUp());
+        return true;
+    }
+    return QMessageBox::question(this, "Gravinator",
+                                 L("Die Höhe ist noch nicht eingestellt.\n\nIst der Fräser frei über Werkstück und Klemmen?",
+                                   "The height is not set yet.\n\nIs the bit clear of workpiece and clamps?")) == QMessageBox::Yes &&
+           mc.isOpen();
+}
 void MainWindow::frame() {
+    if (mill)
+        return millFrame();
     if (!mc.isOpen() || mc.jobActive() || st.base() != "Idle")
         return;
     QRectF b = docBounds(doc);
@@ -1822,19 +1961,25 @@ void MainWindow::sendRaw() {
             L("Die Datei enthält Zeilen, die für GRBL zu lang sind.", "The file contains lines that are too long for GRBL."));
         return;
     }
-    if (l.isEmpty() || !ensureLaserMode())
+    if (l.isEmpty() || !(mill ? ensureMillMode() : ensureLaserMode()))
         return;
+    if (mill)
+        l = limitSpindle(l);
     QVector<Move> mv;
     QString w;
     parseGcode(all, &mv, &w);
     double s = estimateSeconds(mv, grbl);
-    if (QMessageBox::question(this, L("Gravur starten", "Start engraving"),
-                              L("%1 Zeilen aus „%2“ unverändert senden (etwa %3)?\n\nSchutzbrille auf? Material fokussiert?",
-                                "Send %1 lines from “%2” unchanged (about %3)?\n\nSafety glasses on? Material in focus?")
+    if (QMessageBox::question(this, mill ? L("Fräsen starten", "Start milling") : L("Gravur starten", "Start engraving"),
+                              (mill ? L("%1 Zeilen aus „%2“ senden (etwa %3)? Die Drehzahl bleibt auf deinen eingestellten Wert begrenzt.\n\nLaser abgezogen? "
+                                        "Nullpunkt und Höhe eingestellt? Schutzbrille auf?",
+                                        "Send %1 lines from “%2” (about %3)? The spindle speed stays limited to your setting.\n\nLaser unplugged? Zero point "
+                                        "and height set? Safety glasses on?")
+                                    : L("%1 Zeilen aus „%2“ unverändert senden (etwa %3)?\n\nSchutzbrille auf? Material fokussiert?",
+                                        "Send %1 lines from “%2” unchanged (about %3)?\n\nSafety glasses on? Material in focus?"))
                                   .arg(l.size())
                                   .arg(QFileInfo(f).fileName(), hms(s))) == QMessageBox::Yes) {
-        l << "M5S0";
-        if (options().returnHome)
+        l << (mill ? "M5" : "M5S0");
+        if (options().returnHome && !mill) // foreign files end where they want
             l << "G90" << "G0X0Y0";
         launch(l, s);
     }
@@ -1944,6 +2089,7 @@ void MainWindow::updateState() {
         w->setEnabled(job && mc.versionTimes10() >= 11);
     port->setEnabled(!mc.isRunning());
     baudBox->setEnabled(!mc.isRunning());
+    updateMillState(idle);
 }
 
 void MainWindow::materials(int a) {
@@ -2023,9 +2169,20 @@ void MainWindow::setupUsb() {
                "That did not work. Alternative in a terminal:\n\nsudo usermod -aG dialout $USER\n\nThen log out and in again."));
 #endif
 }
+// one work area for laser and router
+void MainWindow::setBed(QSizeF s) {
+    if (s != cv->bed)
+        cfg.setValue("bedUser", true); // chosen by the user: the controller's value no longer replaces it
+    cv->bed = s;
+    cfg.setValue("bedW", s.width());
+    cfg.setValue("bedH", s.height());
+    syncStock();
+}
 void MainWindow::prefs() {
+    if (mill)
+        return millPrefs();
     QDialog d(this);
-    d.setWindowTitle(L("Programm-Einstellungen", "Preferences"));
+    d.setWindowTitle(L("Gravinator – Einstellungen für den Laser", "Gravinator – preferences for the laser"));
     auto *f = new QFormLayout(&d);
     auto *bw = dsp(10, 5000, 1, " mm"), *bh = dsp(10, 5000, 1, " mm"), *os = dsp(0, 50, 2, " mm", 0.5),
          *so = dsp(-2, 2, 3, " mm", 0.01), *tl = dsp(0.001, 0.2, 3, " mm", 0.001);
@@ -2069,6 +2226,7 @@ void MainWindow::prefs() {
                      "If lines of both directions do not match up, compensate the shift here"));
     f->addRow(L("Arbeitsfläche Breite", "Work area width"), bw);
     f->addRow(L("Arbeitsfläche Tiefe", "Work area depth"), bh);
+    f->addRow(new QLabel(L("Die Arbeitsfläche gilt für Laser und Fräse gemeinsam.", "The work area is shared by laser and router.")));
     f->addRow(L("Anlaufweg beim Füllen", "Run-up when filling"), om);
     f->addRow(L("Fester Anlaufweg", "Fixed run-up"), os);
     f->addRow(L("Versatz der Rückzeilen", "Shift of reverse lines"), so);
@@ -2090,9 +2248,7 @@ void MainWindow::prefs() {
     connect(bb, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (!d.exec())
         return;
-    cv->bed = {bw->value(), bh->value()};
-    cfg.setValue("bedW", bw->value());
-    cfg.setValue("bedH", bh->value());
+    setBed({bw->value(), bh->value()});
     cfg.setValue("osMode", om->currentIndex());
     cfg.setValue("osMm", os->value());
     cfg.setValue("scanOff", so->value());
@@ -2116,10 +2272,12 @@ void MainWindow::about() {
     m.setText(
         QString::fromUtf8("<h3>Gravinator %1</h3><p>© 2026 Sascha Pape</p><p>%2</p><p>%3</p><p>%4</p>")
             .arg(QApplication::applicationVersion(),
-                 L("Freie Software zum Gravieren und Schneiden mit GRBL-Lasern. Lizenz: GPL 3 oder neuer.",
-                   "Free software for engraving and cutting with GRBL lasers. License: GPL 3 or later."),
-                 L("Enthält GRBL 1.1h von Sungeun K. Jeon und Simen Svale Skogsrud (GPL 3). Oberfläche mit Qt (LGPL 3).",
-                   "Includes GRBL 1.1h by Sungeun K. Jeon and Simen Svale Skogsrud (GPL 3). Interface made with Qt (LGPL 3)."),
+                 L("Freie Software zum Gravieren und Schneiden mit GRBL-Lasern, mit Carvinator zum Fräsen auf der CNC. Lizenz: GPL 3 oder neuer.",
+                   "Free software for engraving and cutting with GRBL lasers, with Carvinator for milling on the CNC. License: GPL 3 or later."),
+                 L("Enthält GRBL 1.1h von Sungeun K. Jeon und Simen Svale Skogsrud (GPL 3). Oberfläche mit Qt (LGPL 3). "
+                     "Fräsbahnen mit Clipper2 von Angus Johnson (Boost), Tiefen-KI Depth Anything V2 Small (Apache 2.0).",
+                   "Includes GRBL 1.1h by Sungeun K. Jeon and Simen Svale Skogsrud (GPL 3). Interface made with Qt (LGPL 3). "
+                     "Tool paths with Clipper2 by Angus Johnson (Boost), depth AI Depth Anything V2 Small (Apache 2.0)."),
                  L("Anzeige: ", "Display: ") + (QGuiApplication::platformName() == "windows"            ? "Windows"
                                                 : QGuiApplication::platformName().startsWith("wayland") ? "Wayland"
                                                                                                         : "X11")));
@@ -2131,8 +2289,8 @@ void MainWindow::about() {
 }
 void MainWindow::closeEvent(QCloseEvent *e) {
     if (mc.jobActive() && QMessageBox::question(this, "Gravinator",
-                                                L("Der Laser arbeitet noch. Auftrag abbrechen und beenden?",
-                                                  "The laser is still working. Stop the job and quit?")) != QMessageBox::Yes) {
+                                                L("Die Maschine arbeitet noch. Auftrag abbrechen und beenden?",
+                                                  "The machine is still working. Stop the job and quit?")) != QMessageBox::Yes) {
         e->ignore();
         return;
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Sascha Pape
 #include "canvas.h"
+#include "mill.h"
 #include <QApplication>
 #include <QLocale>
 #include <QDragEnterEvent>
@@ -29,7 +30,10 @@ void Canvas::fitSelection(QRectF r) {
     org = QPointF(width() / 2.0 + 14 - r.center().x() * k, height() / 2.0 - 8 + r.center().y() * k);
     update();
 }
-void Canvas::fit() { fitSelection(QRectF(0, 0, bed.width(), bed.height())); }
+void Canvas::fit() {
+    QSizeF s = stock.isEmpty() ? bed : bed.expandedTo(stock); // the whole machine, like with the laser
+    fitSelection(QRectF(0, 0, s.width(), s.height()));
+}
 void Canvas::resizeEvent(QResizeEvent *) {
     if (!userView)
         fit();
@@ -129,7 +133,41 @@ void Canvas::drawObj(QPainter &p, const Obj &o) {
     QTransform v(k, 0, 0, -k, org.x(), org.y());
     p.save();
     p.setOpacity(o.on ? 1 : 0.25);
-    if (o.kind == Obj::Image) {
+    if (o.kind == Obj::Image && !stock.isEmpty()) { // router: brightness is height
+        auto &c = pics[o.id];
+        if (c.key != o.img.cacheKey() || c.inv != o.p.invert || c.pm.isNull()) {
+            QImage a = o.img;
+            if (qMax(a.width(), a.height()) > 1400)
+                a = a.scaled(1400, 1400, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            a = a.convertToFormat(QImage::Format_ARGB32);
+            for (int y = 0; y < a.height(); ++y) {
+                auto d = reinterpret_cast<QRgb *>(a.scanLine(y));
+                for (int x = 0; x < a.width(); ++x) {
+                    int v = o.p.invert ? 255 - qGray(d[x]) : qGray(d[x]);
+                    d[x] = qRgba(v, v, v, qAlpha(d[x]));
+                }
+            }
+            c = {o.img.cacheKey(), o.p.invert, QPixmap::fromImage(a)};
+        }
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.setTransform(o.xf() * v);
+        p.drawPixmap(o.nat, c.pm, QRectF(c.pm.rect()));
+    } else if (o.kind == Obj::Path && !stock.isEmpty()) {
+        QPainterPath q = (o.xf() * v).map(o.path);
+        using M = MillParams;
+        const int op = millOpOf(o);
+        QPen pen(QColor("#2459C8"), 2);
+        if (op == M::Hole)
+            pen.setStyle(Qt::DashLine);
+        if (op == M::Engrave)
+            pen = QPen(QColor("#6B3F1D"), 1.6);
+        if (op == M::Letter || op == M::Pocket || op == M::Drill || op == M::Isolate) {
+            pen = QPen(QColor("#6B3F1D"), 1);
+            p.setBrush(op == M::Isolate ? QColor(200, 116, 52, 220) : op == M::Drill ? QColor(30, 34, 40, 220) : QColor(107, 63, 29, op == M::Pocket ? 110 : 190));
+        }
+        p.setPen(pen);
+        p.drawPath(q);
+    } else if (o.kind == Obj::Image) {
         QPixmap pm = imgPix(o);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.setTransform(cache[o.id].g * o.xf() * v);
@@ -174,7 +212,12 @@ void Canvas::paintEvent(QPaintEvent *) {
     if (!doc)
         return;
     QRectF b(toPx({0, bed.height()}), toPx({bed.width(), 0}));
+    const bool router = !stock.isEmpty();
     p.fillRect(b, cPaper);
+    const QRectF wood = router ? QRectF(toPx({0, stock.height()}), toPx({stock.width(), 0})) : QRectF();
+    if (router)
+        p.fillRect(wood, QColor("#E2C79C"));
+    const QSizeF grid = bed;
     double step = 1000;
     for (double c : {1., 2., 5., 10., 20., 50., 100., 200., 500.})
         if (c * k >= 9) {
@@ -186,19 +229,35 @@ void Canvas::paintEvent(QPaintEvent *) {
             step = c;
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setClipRect(b);
-    for (int i = 0; i * step <= bed.width(); ++i) {
+    for (int i = 0; i * step <= grid.width(); ++i) {
         p.setPen(i % 5 ? cGrid : cGrid2);
         double x = toPx({i * step, 0}).x();
         p.drawLine(QPointF(x, b.top()), QPointF(x, b.bottom()));
     }
-    for (int i = 0; i * step <= bed.height(); ++i) {
+    for (int i = 0; i * step <= grid.height(); ++i) {
         p.setPen(i % 5 ? cGrid : cGrid2);
         double y = toPx({0, i * step}).y();
         p.drawLine(QPointF(b.left(), y), QPointF(b.right(), y));
     }
     p.setClipping(false);
+    if (router && stock != bed) { // edge of the workpiece on the work area
+        p.setPen(QPen(QColor("#A9793F"), 1.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(wood);
+        QFont wf = font();
+        wf.setPointSizeF(9);
+        p.setFont(wf);
+        p.setPen(QColor("#8A5F2C"));
+        p.drawText(wood.adjusted(6, 4, -4, 0), Qt::AlignLeft | Qt::AlignTop,
+                   L("Werkstück %1 × %2 mm", "Workpiece %1 × %2 mm").arg(QLocale().toString(stock.width(), 'g', 5), QLocale().toString(stock.height(), 'g', 5)));
+    }
     p.setRenderHint(QPainter::Antialiasing);
-    if (preview) {
+    if (!result.isNull()) {
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(QRectF(toPx(resultArea.bottomLeft()), toPx(resultArea.topRight())), result, QRectF(result.rect()));
+    }
+    if (preview && router && !showWays) {
+    } else if (preview) {
         if (pcache.isNull() || pcOrg != org || pcK != k || pcUp != previewUpTo || pcache.size() != size() * devicePixelRatioF()) {
             pcache = QPixmap(size() * devicePixelRatioF());
             pcache.setDevicePixelRatio(devicePixelRatioF());

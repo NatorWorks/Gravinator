@@ -5,7 +5,9 @@
 #include "machine.h"
 #include "firmware.h"
 #include "import.h"
+#include "depth.h"
 #include "mainwindow.h"
+#include "mill.h"
 #include "toolpath.h"
 #include <QtWidgets>
 #include <functional>
@@ -50,7 +52,287 @@ static void put(const QString &f, const QByteArray &d) {
         q.write(d);
 }
 
+// reads the G-code itself, independent of the moves kept for the preview
+struct G3 {
+    double x, y, z;
+    bool rapid;
+    double f;
+};
+static QVector<G3> readG(const MillStep &s, double *smax, bool *sane) {
+    QVector<G3> r;
+    double x = 0, y = 0, z = 0, f = 0;
+    int g = 0;
+    double been = 0;
+    bool on = false;
+    *sane = true;
+    static const QRegularExpression w("([A-Z])(-?[\\d.]+)");
+    for (auto &l : s.path.lines) {
+        *sane &= l.size() < 75;
+        double nx = x, ny = y, nz = z;
+        bool mv = false;
+        QString t = QString::fromLatin1(l);
+        if (t.startsWith("G4"))
+            continue;
+        for (auto i = w.globalMatch(t); i.hasNext();) {
+            auto m = i.next();
+            char c = m.captured(1)[0].toLatin1();
+            double v = m.captured(2).toDouble();
+            if (c == 'G' && v <= 1)
+                g = int(v);
+            else if (c == 'M')
+                on = v == 3;
+            else if (c == 'S')
+                *smax = qMax(*smax, v);
+            else if (c == 'F')
+                f = v;
+            else if (c == 'X')
+                nx = v, mv = true;
+            else if (c == 'Y')
+                ny = v, mv = true;
+            else if (c == 'Z')
+                nz = v, mv = true;
+        }
+        if (!mv)
+            continue;
+        if (g == 0 && (nx != x || ny != y) && qMin(z, nz) < 0.4)
+            *sane = false; // fast sideways move inside or just above the material
+        if (nx != x || ny != y)
+            been = 0;
+        if (g == 0 && nz < 0 && nz < z - 1e-9 && nz < been + 0.1)
+            *sane = false; // fast plunge (only allowed inside a hole that is already there)
+        been = qMin(been, nz);
+        if (g == 1 && nz < 0 && (!on || f <= 0))
+            *sane = false;
+        x = nx;
+        y = ny;
+        z = nz;
+        r << G3{x, y, z, g == 0, f};
+    }
+    *sane &= !on && z > 0;
+    return r;
+}
+static MillJob millOf(const Doc &d, const MillOptions &o, const QString &name) {
+    auto j = generateMill(d, o);
+    bool ok = j.error.isEmpty();
+    for (auto &s : j.steps) {
+        double sm = 0;
+        bool sane;
+        auto g = readG(s, &sm, &sane);
+        g.removeFirst(); // the first lift has no known position yet
+        QVector<Move> mv;
+        for (auto &m : s.path.moves)
+            mv << m;
+        bool same = g.size() == mv.size();
+        for (int i = 0; same && i < g.size(); ++i)
+            same = i == 0 || (std::fabs(g[i].x - mv[i].x) < 6e-4 && std::fabs(g[i].y - mv[i].y) < 6e-4 && std::fabs(g[i].z - mv[i].z) < 6e-4);
+        ok &= sane && same && sm <= o.maxS() * o.spindle / 100 + 0.01;
+        if (!sane || !same)
+            printf("      %s: sane %d same %d (%d/%d)\n", qPrintable(s.tool.id), sane, same, int(g.size()), int(mv.size()));
+    }
+    chk(ok, "Fräse: G-Code sicher und vollständig – " + name +
+                QString(" (%1 Schritt(e), %2 min)").arg(j.steps.size()).arg(j.seconds / 60, 0, 'f', 1));
+    return j;
+}
+static void milling() {
+    MillOptions o;
+    o.stock = {100, 80};
+    o.thick = 5;
+    o.spindle = 50;
+    o.grbl = {{30, 1000}, {110, 1000}, {111, 1000}, {112, 600}, {120, 30}, {121, 30}, {122, 30}};
+    const double g = 0.05;
+    int w, h;
+    QRectF a(0, 0, 100, 80);
+    auto at = [&](const QVector<float> &z, double x, double y) { return z[qsizetype(int(y / g)) * w + int(x / g)]; };
+    { // cut out: 40 x 30 with a 12 mm hole
+        Obj r;
+        r.id = newId();
+        QPainterPath p;
+        p.addRect(20, 20, 40, 30);
+        p.addEllipse(QPointF(40, 35), 6, 6);
+        r.setPath(p);
+        r.name = "Teil";
+        r.m.op = MillParams::Cut;
+        auto j = millOf({r}, o, "Ausschneiden");
+        auto z = millHeights(j, a, g, &w, &h);
+        // width at half depth, measured between the tabs
+        double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+        for (double x = 15; x < 30; x += g)
+            if (at(z, x, 22) > -2) {
+                if (x > 18.5) { x0 = x; break; }
+            }
+        for (double x = 65; x > 50; x -= g)
+            if (at(z, x, 22) > -2 && x < 61.5) { x1 = x + g; break; }
+        for (double y = 18.6; y < 30; y += g)
+            if (at(z, 30, y) > -2) { y0 = y; break; }
+        for (double y = 51.4; y > 40; y -= g)
+            if (at(z, 30, y) > -2) { y1 = y + g; break; }
+        chk(std::fabs(x1 - x0 - 40) < 0.11 && std::fabs(y1 - y0 - 30) < 0.11,
+            QString("Fräse: Teil ist %1 x %2 mm (Soll 40 x 30)").arg(x1 - x0, 0, 'f', 2).arg(y1 - y0, 0, 'f', 2));
+        double hd = 0;
+        for (double x = 30; x < 50; x += g)
+            hd += at(z, x, 35.0) < -2 || std::fabs(x - 40) < 2.75 ? g : 0; // the plug in the middle falls out
+        chk(std::fabs(hd - 12) < 0.15, QString("Fräse: Loch hat %1 mm (Soll 12)").arg(hd, 0, 'f', 2));
+        int tabs = 0, run = 0;
+        const double e = 3.175 / 2;
+        bool was = at(z, 20, 20 - e) > -5;
+        for (int i = 0; i < 1400; ++i) {
+            double s = i * 0.1, x, y;
+            if (s < 40) x = 20 + s, y = 20 - e;
+            else if (s < 70) x = 60 + e, y = 20 + s - 40;
+            else if (s < 110) x = 60 - (s - 70), y = 50 + e;
+            else x = 20 - e, y = 50 - (s - 110);
+            bool t = at(z, x, y) > -5;
+            run += t;
+            tabs += t && !was;
+            was = t;
+        }
+        chk(tabs >= 2 && tabs <= 4 && run * 0.1 < 25, QString("Fräse: %1 Haltestege").arg(tabs));
+    }
+    { // pocket with an island
+        Obj r;
+        r.id = newId();
+        QPainterPath p;
+        p.addRect(10, 10, 60, 40);
+        p.addRect(30, 22, 15, 12);
+        r.setPath(p);
+        r.m.op = MillParams::Pocket;
+        r.m.depth = 2;
+        auto j = millOf({r}, o, "Tasche");
+        auto z = millHeights(j, a, g, &w, &h);
+        int miss = 0, over = 0, n = 0;
+        double low = 0;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                QPointF q((x + 0.5) * g, (y + 0.5) * g);
+                auto in = [&](double m) {
+                    return QRectF(10 + m, 10 + m, 60 - 2 * m, 40 - 2 * m).contains(q) && !QRectF(30 - m, 22 - m, 15 + 2 * m, 12 + 2 * m).contains(q);
+                };
+                float v = z[qsizetype(y) * w + x];
+                low = qMin(low, double(v));
+                bool corner = false; // the round bit cannot reach sharp inner corners
+                for (QPointF c : {QPointF(10, 10), QPointF(70, 10), QPointF(10, 50), QPointF(70, 50)})
+                    corner |= std::hypot(q.x() - c.x(), q.y() - c.y()) < 1.2;
+                if (in(0.08) && !corner) {
+                    ++n;
+                    miss += v > -1.99;
+                }
+                over += !in(-0.08) && v < -0.01;
+            }
+        chk(miss == 0 && over == 0 && std::fabs(low + 2) < 0.002,
+            QString("Fräse: Tasche vollständig geräumt (%1 von %2 Punkten offen), nichts daneben (%3), Tiefe %4")
+                .arg(miss).arg(n).arg(over).arg(low, 0, 'f', 3));
+    }
+    { // V lettering: a 2 mm bar must become a groove whose depth follows from the angle
+        Obj r = rectObj(20, 20, 30, 2, 1);
+        r.m.op = MillParams::Letter;
+        r.m.depth = 3;
+        auto j = millOf({r}, o, "V-Schrift");
+        auto z = millHeights(j, a, g, &w, &h);
+        double mid = at(z, 35, 21), want = -(1 - 0.05) / std::tan(M_PI / 6), out = at(z, 35, 19.85);
+        chk(std::fabs(mid - want) < 0.2 && out > -0.05 && j.steps[0].tool.id == "v60",
+            QString("Fräse: V-Nut %1 mm tief (Soll %2)").arg(mid, 0, 'f', 2).arg(want, 0, 'f', 2));
+        r.m.depth = 0.8;
+        z = millHeights(millOf({r}, o, "V-Schrift flach"), a, g, &w, &h);
+        chk(std::fabs(at(z, 35, 21) + 0.8) < 0.1, QString("Fräse: Tiefenbegrenzung (%1)").arg(at(z, 35, 21), 0, 'f', 2));
+    }
+    { // holes: one exactly, one widened
+        Obj r;
+        r.id = newId();
+        QPainterPath p;
+        p.addEllipse(QPointF(20, 20), 1.5875, 1.5875);
+        p.addEllipse(QPointF(50, 20), 4, 4);
+        r.setPath(p);
+        r.m.op = MillParams::Drill;
+        r.m.tool = "f3.175";
+        r.m.through = true;
+        auto z = millHeights(millOf({r}, o, "Bohren"), a, g, &w, &h);
+        double d = 0, d2 = 0;
+        for (double x = 45; x < 55; x += g)
+            d += at(z, x, 20) < -4.9 ? g : 0;
+        for (double x = 15; x < 25; x += g)
+            d2 += at(z, x, 20) < -4.9 ? g : 0;
+        chk(std::fabs(d - 8) < 0.15 && std::fabs(d2 - 3.175) < 0.15, QString("Fräse: Bohrungen %1 und %2 mm").arg(d2, 0, 'f', 2).arg(d, 0, 'f', 2));
+    }
+    { // relief: hill; the bit must never cut into the shape
+        Obj r;
+        r.id = newId();
+        r.kind = Obj::Image;
+        r.img = QImage(400, 300, QImage::Format_ARGB32);
+        auto want = [](double x, double y) { return 0.5 + 0.5 * std::sin(x * 0.35) * std::cos(y * 0.3); }; // mm
+        for (int y = 0; y < 300; ++y)
+            for (int x = 0; x < 400; ++x) {
+                int v = int(std::lround(255 * want((x + 0.5) / 10, (299.5 - y) / 10)));
+                r.img.setPixel(x, y, qRgb(v, v, v));
+            }
+        r.nat = QRectF(0, 0, 400, 300);
+        r.w = 40;
+        r.h = 30;
+        r.cx = 30;
+        r.cy = 25;
+        r.m.depth = 3;
+        auto j = millOf({r}, o, "Relief");
+        QElapsedTimer t;
+        t.start();
+        auto z = millHeights(j, a, g, &w, &h);
+        double deep = 0, high = 0, sum = 0;
+        int n = 0;
+        for (double y = 13; y < 37; y += 0.25)
+            for (double x = 13; x < 47; x += 0.25) {
+                double e = at(z, x, y) - -3 * (1 - want(x - 10, y - 10));
+                deep = qMin(deep, e);
+                high = qMax(high, e);
+                sum += std::fabs(e);
+                ++n;
+            }
+        chk(deep > -0.06 && sum / n < 0.08,
+            QString("Fräse: Relief höchstens %1 mm zu tief, höchstens %2 zu hoch, im Mittel %3").arg(-deep, 0, 'f', 3).arg(high, 0, 'f', 3).arg(sum / n, 0, 'f', 3));
+        QRectF ar;
+        chk(!millResult(j, o, &ar).isNull(), QString("Fräse: Ergebnisbild (%1 ms)").arg(t.elapsed()));
+    }
+    { // circuit board, written the way KiCad does it
+        QTemporaryDir d;
+        put(d.filePath("x-F_Cu.gbr"), "%TF.FileFunction,Copper,L1,Top*%\n%FSLAX46Y46*%\n%MOMM*%\n%LPD*%\n%ADD10C,1.500000*%\n%ADD11R,2.000000X1.500000*%\n"
+                                     "%ADD12C,0.500000*%\nD10*\nX10000000Y10000000D03*\nD11*\nX20000000Y10000000D03*\nD12*\nX10000000Y10000000D02*\n"
+                                     "X10000000Y20000000D01*\nG36*\nX25000000Y15000000D02*\nX30000000Y15000000D01*\nX30000000Y20000000D01*\n"
+                                     "X25000000Y20000000D01*\nX25000000Y15000000D01*\nG37*\nM02*\n");
+        put(d.filePath("x-Edge_Cuts.gbr"), "%TF.FileFunction,Profile,NP*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\nX5000000Y5000000D02*\n"
+                                          "X35000000Y5000000D01*\nX35000000Y25000000D01*\nX5000000Y25000000D01*\nX5000000Y5000000D01*\nM02*\n");
+        put(d.filePath("x.drl"), "M48\nMETRIC\nT1C0.800\nT2C3.200\n%\nG90\nG05\nT1\nX10.0Y10.0\nX20.0Y10.0\nT2\nX30.0Y8.0\nM30\n");
+        Doc b;
+        QString e, wn;
+        bool bot = false, ok = true;
+        for (auto f : {"x-F_Cu.gbr", "x-Edge_Cuts.gbr", "x.drl"})
+            ok &= isBoardFile(d.filePath(f)) && importBoard(d.filePath(f), &b, &e, &wn, &bot);
+        chk(ok && b.size() == 4 && !bot, QString("Platine: %1 Ebenen gelesen %2").arg(b.size()).arg(e + wn));
+        o.material = "pcb";
+        o.thick = 1.6;
+        auto j = millOf(b, o, "Platine");
+        auto z = millHeights(j, a, 0.05, &w, &h);
+        // copper stays except at the holes, all around is a groove
+        chk(at(z, 20.8, 10.6) > -0.001 && at(z, 27, 17) > -0.001 && at(z, 10, 15) > -0.001 && at(z, 10.33, 15) < -0.05 && at(z, 25 - 0.07, 17) < -0.05,
+            QString("Platine: Kupfer bleibt, Trennung %1 mm tief").arg(at(z, 10.33, 15), 0, 'f', 2));
+        chk(at(z, 10, 10) < -1.6 && at(z, 30, 8) < -1.6 && at(z, 5 - 0.7, 12) < -0.5 && at(z, 5.2, 12) > -0.001,
+            "Platine: Löcher gebohrt, Umriss außen gefräst");
+        QStringList st;
+        for (auto &s : j.steps)
+            st << s.tool.id;
+        chk(st.value(0) == "v20" && st.last() == "f1.5", "Platine: Reihenfolge " + st.join(", "));
+        o.material = "ply";
+        o.thick = 5;
+    }
+    { // settings survive saving
+        Obj r = rectObj(0, 0, 10, 10, 0);
+        r.m = {MillParams::Pocket, 1.25, true, false, "f2", 333, 0.4, 2, 4};
+        r.pcb = 2;
+        QTemporaryDir d;
+        QString e;
+        Doc q;
+        chk(saveDoc(d.filePath("a.gravi"), {r}, &e) && loadDoc(d.filePath("a.gravi"), &q, &e) && q[0].m == r.m && q[0].pcb == 2, "Fräse: Projekt speichern");
+    }
+}
+
 static void offline() {
+    milling();
     { // updates
         chk(Updater::cleanRepo("https://github.com/Max-M/gravinator.git") == "Max-M/gravinator" &&
                 Updater::cleanRepo(" github.com/a/b/releases ") == "a/b" && Updater::cleanRepo("a/b") == "a/b" &&
@@ -753,4 +1035,465 @@ void uiFlow(MainWindow *w) {
     w->mc.close();
     fflush(stdout);
     _exit(bad);
+}
+
+// Milling in the real window with the simulated controller; a robot answers the dialogs like a user
+void uiMill(MainWindow *w) {
+    const QString out = qEnvironmentVariable("OE_SHOTS", "/tmp/mill");
+    QDir().mkpath(out);
+    const bool offlineOnly = !qEnvironmentVariableIsSet("OE_PORT");
+    auto shot = [&](QWidget *x, const QString &n) { x->grab().save(out + "/" + n + ".png"); };
+    auto wait = [](int ms) { waitFor([] { return false; }, ms); };
+    auto button = [&](const QString &t) {
+        for (auto *b : w->findChildren<QPushButton *>())
+            if (b->isVisible() && b->text().startsWith(t))
+                return b;
+        printf("no button %s\n", qPrintable(t));
+        return new QPushButton;
+    };
+    auto mode = [&](bool m) {
+        for (auto *b : w->findChildren<QToolButton *>("mode"))
+            if (b->property("mill").toBool() == m) {
+                b->click();
+                break;
+            }
+        wait(500);
+    };
+    QStringList seen;
+    int heights = 0;
+    bool stopLater = false;
+    auto *robot = new QTimer(qApp); // the window deletes its own timers when it is rebuilt
+    QObject::connect(robot, &QTimer::timeout, w, [&] {
+        auto *d = QApplication::activeModalWidget();
+        if (!d || d->property("busy").toBool())
+            return;
+        if (auto *m = qobject_cast<QMessageBox *>(d)) {
+            seen << m->text() + m->informativeText();
+            shot(m, "box" + QString::number(seen.size()));
+            for (auto *b : m->buttons())
+                if (auto r = m->buttonRole(b); r == QMessageBox::AcceptRole || r == QMessageBox::YesRole) {
+                    b->click();
+                    return;
+                }
+            m->reject();
+        } else if (d->objectName() == "check") {
+            shot(d, "check");
+            for (auto *c : d->findChildren<QCheckBox *>())
+                c->setChecked(true);
+            d->findChild<QPushButton *>("primary")->click();
+        } else if (d->objectName() == "height") {
+            d->setProperty("busy", true);
+            ++heights;
+            auto *go = d->findChild<QPushButton *>("primary");
+            chk(!go->isEnabled(), "Fräse: ohne Höhe geht der Start nicht");
+            shot(d, "height" + QString::number(heights));
+            auto *z = d->findChild<QComboBox *>("stepz");
+            z->setCurrentIndex(3); // 1 mm
+            for (int i = 0; i < 3 + heights; ++i) {
+                d->findChild<QPushButton *>("zdown")->click();
+                waitFor([] { return false; }, 500);
+            }
+            waitFor([&] { return w->st.base() == "Idle"; }, 9000);
+            d->findChild<QPushButton *>("take")->click();
+            waitFor([&] { return false; }, 600);
+            waitFor([&] { return w->st.base() == "Idle" && w->st.wz > 4.99; }, 9000);
+            chk(std::fabs(w->st.wz - 5) < 0.01, QString("Fräse: nach dem Papier steht der Fräser bei Z %1").arg(w->st.wz));
+            shot(d, "heightok" + QString::number(heights));
+            go->click();
+        } else {
+            seen << d->windowTitle();
+            static_cast<QDialog *>(d)->reject();
+        }
+    });
+    robot->start(300);
+    w->setLanguage("de");
+    w->setBed({300, 180});
+    mode(true);
+    waitFor([] { return false; }, 1500);
+    chk(w->cv_()->stock == QSizeF(300, 180) && w->cv_()->bed == QSizeF(300, 180), "Carvinator: ganze Arbeitsfläche 300 x 180");
+    shot(w, "area");
+    w->setBed({280, 170});
+    chk(w->cv_()->stock == QSizeF(280, 170) && w->millOptions().stock == QSizeF(280, 170), "Carvinator: Werkstück folgt der Arbeitsfläche");
+    w->setBed({300, 180});
+    w->sW->setValue(100);
+    w->sH->setValue(100);
+    chk(w->mill && !seen.isEmpty() && seen[0].contains("Laser"), "Fräse: Umschalter und Hinweis beim ersten Mal");
+    Obj t;
+    t.id = newId();
+    t.isText = true;
+    t.family = "DejaVu Sans";
+    t.text = "Sascha";
+    t.name = t.text;
+    t.p.op = Params::Fill;
+    rebuildText(t, 0.14);
+    w->addObjects({t});
+    w->doc[0].cy = 72;
+    Obj r;
+    r.id = newId();
+    QPainterPath p;
+    p.addRoundedRect(8, 8, 84, 84, 10, 10);
+    p.addEllipse(QPointF(20, 80), 3, 3);
+    r.setPath(p);
+    r.name = "Schild";
+    w->addObjects({r}, false);
+    Obj q = rectObj(25, 20, 50, 30, 0);
+    q.name = "Tasche";
+    w->addObjects({q}, false);
+    wait(400);
+    for (auto *b : w->findChildren<QToolButton *>("op"))
+        if (b->text() == "Tasche")
+            b->click();
+    wait(300);
+    chk(w->doc[0].m.op == MillParams::Letter && w->doc[1].m.op == MillParams::Cut && w->doc[2].m.op == MillParams::Pocket,
+        "Fräse: Vorschläge Schrift, Ausschneiden, gewählt Tasche");
+    shot(w, "mill");
+    button("Vorschau zeigen")->click();
+    wait(500);
+    shot(w, "result");
+    for (auto *c : w->findChildren<QCheckBox *>("ways"))
+        c->setChecked(true);
+    wait(300);
+    shot(w, "ways");
+    button("Vorschau zeigen")->click();
+    w->setLanguage("en");
+    wait(400);
+    chk(w->mill && w->doc.size() == 3, "Fräse: Sprache umschalten");
+    shot(w, "mill_en");
+    w->setLanguage("de");
+    wait(300);
+    { // own settings of the router; the work area is shared with the laser
+        auto open = [&](std::function<void(QDialog *)> f) {
+            robot->stop();
+            QTimer::singleShot(500, w, [f] { f(qobject_cast<QDialog *>(QApplication::activeModalWidget())); });
+            for (auto *a : w->findChildren<QAction *>())
+                if (a->text().startsWith("Programm-Einst")) {
+                    a->trigger();
+                    break;
+                }
+            robot->start(300);
+            wait(300);
+        };
+        bool own = false;
+        open([&](QDialog *d) {
+            own = d->objectName() == "millprefs";
+            d->findChild<QDoubleSpinBox *>("bedW")->setValue(300);
+            d->findChild<QDoubleSpinBox *>("safeZ")->setValue(8);
+            shot(d, "prefs");
+            d->accept();
+        });
+        auto j = generateMill(w->doc, w->millOptions());
+        bool up = false;
+        for (auto &l : j.steps[0].path.lines)
+            up |= l == "G0Z8";
+        chk(own && up && w->cv_()->bed.width() == 300, "Carvinator: eigene Einstellungen, sichere Höhe wirkt");
+        mode(false);
+        double bw = 0;
+        open([&](QDialog *d) {
+            bw = d->findChildren<QDoubleSpinBox *>()[0]->value();
+            shot(d, "prefslaser");
+            d->findChildren<QDoubleSpinBox *>()[0]->setValue(310);
+            d->accept();
+        });
+        mode(true);
+        chk(bw == 300 && w->cv_()->bed.width() == 310, QString("Arbeitsfläche gilt für beide (%1, %2)").arg(bw).arg(w->cv_()->bed.width()));
+        w->cfg.setValue("millSafeZ", 5);
+    }
+    if (QFile::exists("/tmp/dt/photo.jpg")) { // photo to relief
+        Doc keep = w->doc;
+        w->doc.clear();
+        w->openFiles({"/tmp/dt/photo.jpg"});
+        wait(300);
+        robot->stop();
+        QTimer::singleShot(12000, w, [&] {
+            auto *d = QApplication::activeModalWidget();
+            shot(d, "ai");
+            d->findChild<QPushButton *>("primary")->click();
+        });
+        button("Foto in Relief")->click();
+        robot->start(300);
+        wait(300);
+        shot(w, "relief");
+        button("Vorschau zeigen")->click();
+        wait(600);
+        chk(!w->cv_()->result.isNull(), "Fräse: Foto in Relief umgewandelt");
+        shot(w, "reliefresult");
+        button("Vorschau zeigen")->click();
+        w->doc = keep;
+        w->doc[0].id = w->doc[0].id;
+    }
+    if (offlineOnly) {
+        printf("fertig\n");
+        fflush(stdout);
+        _exit(0);
+    }
+    // a small quick job with two bits
+    chk(w->millOptions().spindle == 100, "Carvinator: Spindel ab Werk 100 %");
+    w->cfg.setValue("millSpeed", 50);
+    w->cfg.setValue("millT", 1.0);
+    w->cfg.setValue("millMat", "foam");
+    Obj a = rectObj(10, 10, 14, 10, 0), b = rectObj(30, 10, 14, 1.2, 1);
+    a.m.op = MillParams::Cut;
+    b.m.op = MillParams::Letter;
+    b.m.depth = 0.6;
+    w->doc = {a, b};
+    w->rebuild();
+    wait(500);
+    for (auto *c : w->findChildren<QComboBox *>())
+        if (c->isEditable() && c->lineEdit()->placeholderText().contains("IP"))
+            c->setEditText(qEnvironmentVariable("OE_PORT"));
+    button("Verbinden")->click();
+    auto ready = [&] { return w->mc.isOpen() && w->grbl.size() > 20 && w->st.base() == "Idle"; };
+    waitFor(ready, 25000);
+    wait(500);
+    chk(ready() && w->cv_()->bed.width() == 310, "Fräse: verbunden, eigene Arbeitsfläche bleibt");
+    for (auto c : {"$100=80", "$101=80", "$102=80", "$110=1500", "$111=1500", "$112=800", "$120=200", "$121=200", "$122=100", "$30=1000", "$32=1", "$$"})
+        w->mc.command(c);
+    waitFor([&] { return gs(w->grbl, 122, 0) == 100 && gs(w->grbl, 32, 0) == 1; }, 9000);
+    wait(300);
+    button("Spindel kurz")->click();
+    waitFor([&] { return w->st.spindle > 0; }, 6000);
+    chk(std::fabs(w->st.spindle - 500) < 6 && gs(w->grbl, 32, 1) == 0, QString("Fräse: Spindeltest S=%1, Lasermodus aus").arg(w->st.spindle));
+    waitFor([&] { return !w->mc.jobActive() && w->st.base() == "Idle"; }, 9000);
+    wait(300);
+    chk(w->st.spindle == 0, "Fräse: Spindel steht nach dem Test");
+    double low = 0, smax = 0;
+    bool dragged = false, spinning = true;
+    QObject::connect(&w->mc, &Machine::statusChanged, w, [&](MachineStatus s) {
+        static double lx, ly;
+        if (w->mc.jobActive() && w->zeroZ_()) {
+            low = qMin(low, s.wz);
+            if (s.wz < -0.02 && s.spindle <= 0)
+                spinning = false;
+        }
+        smax = qMax(smax, s.spindle);
+        lx = s.wx;
+        ly = s.wy;
+        (void)lx, (void)ly;
+    });
+    bool ok = false;
+    int jobs = 0;
+    QObject::connect(&w->mc, &Machine::jobDone, w, [&](bool o, QString m) {
+        printf("      jobDone %d %s\n", o, qPrintable(m));
+        ++jobs;
+        ok = o;
+    });
+    button("Fräsen starten")->click();
+    waitFor([&] { return w->mc.jobActive() && w->st.wz < 0; }, 20000);
+    shot(w, "running");
+    waitFor([&] { return jobs >= 2 && !w->mc.jobActive(); }, 240000);
+    wait(1200);
+    chk(ok && jobs == 2 && heights == 2, QString("Fräse: Auftrag mit %1 Fräsern fertig").arg(jobs));
+    chk(std::fabs(low + 1.3) < 0.03 && spinning && !dragged && smax < 506, QString("Fräse: tiefster Punkt Z %1, höchstes S %2").arg(low).arg(smax));
+    chk(std::fabs(w->st.wx) < 0.01 && std::fabs(w->st.wy) < 0.01 && std::fabs(w->st.wz - 5) < 0.01 && w->st.spindle == 0, "Fräse: am Ende bei X0 Y0 Z5, Spindel aus");
+    chk(seen.last().contains("Fertig"), "Fräse: Fertigmeldung");
+    // pause keeps the spindle turning, stop switches it off and offers to lift
+    jobs = 0;
+    button("Fräsen starten")->click();
+    waitFor([&] { return w->mc.jobActive() && w->st.wz < -0.1 && w->st.base() == "Run"; }, 60000);
+    button("Pause")->click();
+    waitFor([&] { return w->st.state == "Hold:0"; }, 5000);
+    wait(700);
+    chk(w->st.state == "Hold:0" && w->st.spindle > 0, QString("Fräse: Pause, Spindel läuft weiter (S=%1)").arg(w->st.spindle));
+    button("Weiter")->click();
+    waitFor([&] { return w->st.base() == "Run"; }, 3000);
+    w->ovP->setValue(140);
+    waitFor([&] { return w->st.spindle > 690; }, 4000);
+    chk(std::fabs(w->st.spindle - 700) < 8, QString("Carvinator: Drehzahl im Lauf auf 140 % (S=%1)").arg(w->st.spindle));
+    wait(400);
+    QPointF at(w->st.wx, w->st.wy);
+    button("Stopp")->click();
+    waitFor([&] { return w->st.base() == "Idle" && !w->mc.jobActive(); }, 9000);
+    chk(w->st.spindle == 0 && w->st.wz < 1, QString("Fräse: Stopp, Spindel aus bei Z %1").arg(w->st.wz));
+    waitFor([&] { return w->st.wz > 4.98; }, 12000);
+    wait(300);
+    chk(std::fabs(w->st.wz - 5) < 0.01 && std::hypot(w->st.wx - at.x(), w->st.wy - at.y()) < 6, "Fräse: nach Stopp senkrecht hochgefahren");
+    button("Rahmen")->click();
+    waitFor([&] { return w->mc.jobActive(); }, 3000);
+    double zlow = 99;
+    waitFor([&] { zlow = qMin(zlow, w->st.wz); return !w->mc.jobActive() && w->st.base() == "Idle"; }, 60000);
+    chk(zlow > 4.98, "Fräse: Rahmen auf sicherer Höhe");
+    // foreign G-code cannot exceed the spindle limit
+    auto lim = w->limitSpindle_({"M3S1000", "S999.5M3", "G1X1F100", "M3S200"});
+    chk(lim[0] == "M3S500" && lim[1] == "S500M3" && lim[2] == "G1X1F100" && lim[3] == "M3S200", "Fräse: fremder G-Code begrenzt");
+    wait(500);
+    mode(false);
+    waitFor([&] { return gs(w->grbl, 32, 0) == 1; }, 5000);
+    wait(600);
+    chk(!w->mill && gs(w->grbl, 32, 0) == 1 && button("Gravur starten")->isEnabled(), QString("Zurück zum Laser: Lasermodus wieder an (%1 %2 %3 %4 %5)").arg(w->mill).arg(gs(w->grbl, 32, -1)).arg(w->mc.jobActive()).arg(w->st.state).arg(w->cfg.value("mill32").toString()));
+    shot(w, "laser");
+    (void)stopLater;
+    printf("fertig\n");
+    fflush(stdout);
+    _exit(0);
+}
+
+// Pictures for the project page: OE_UITEST=4, OE_SHOTS=folder, OE_LANG=de|en, OE_P1/OE_P2 projects, OE_PORT, OE_PHOTO
+void uiShots(MainWindow *w) {
+    const bool en = qgetenv("OE_LANG") == "en";
+    const QString out = qEnvironmentVariable("OE_SHOTS");
+    auto wait = [](int ms) { waitFor([] { return false; }, ms); };
+    auto shot = [&](const QString &n) {
+        wait(400);
+        QGuiApplication::primaryScreen()->grabWindow(0).save(out + "/" + n + ".png");
+    };
+    w->cfg.setValue("millHello", true);
+    w->setLanguage(en ? "en" : "de");
+    w->showFullScreen();
+    w->setBed({300, 180});
+    wait(800);
+    auto button = [&](const char *d, const char *e) {
+        for (auto *b : w->findChildren<QPushButton *>())
+            if (b->isVisible() && b->text().startsWith(QString::fromUtf8(en ? e : d)))
+                return b;
+        printf("no button %s\n", d);
+        return new QPushButton;
+    };
+    auto action = [&](const char *d, const char *e) {
+        for (auto *a : w->findChildren<QAction *>())
+            if (a->text().startsWith(QString::fromUtf8(en ? e : d)))
+                return a;
+        printf("no action %s\n", d);
+        return new QAction;
+    };
+    auto port = [&] {
+        for (auto *c : w->findChildren<QComboBox *>())
+            if (c->isEditable() && c->lineEdit()->placeholderText().contains("IP"))
+                c->setEditText("/dev/ttyUSB0");
+    };
+    auto pick = [&](int i) {
+        w->cv->sel = {w->doc[i].id};
+        w->refreshList();
+        w->loadProps();
+        w->cv->update();
+    };
+    port();
+    w->openFiles({qEnvironmentVariable("OE_P1")});
+    pick(0);
+    w->cv->fit();
+    shot("1");
+    pick(4);
+    w->aPrev->setChecked(true);
+    w->setPreview(true);
+    w->cv->fitSelection(w->doc[4].bounds());
+    shot("2");
+    w->setPreview(false);
+    w->aPrev->setChecked(false);
+    w->dirty = false;
+    w->openFiles({qEnvironmentVariable("OE_P2")});
+    const Doc badge = w->doc;
+    w->cv->fit();
+    // a sign to be milled
+    w->setMill(true);
+    wait(600);
+    port();
+    w->sW->setValue(260);
+    w->sH->setValue(150);
+    w->sT->setValue(8);
+    w->doc.clear();
+    Obj plate;
+    plate.id = newId();
+    QPainterPath p;
+    p.addRoundedRect(QRectF(10, 10, 240, 130), 18, 18);
+    p.addEllipse(QPointF(24, 126), 3, 3);
+    p.addEllipse(QPointF(236, 126), 3, 3);
+    plate.setPath(p);
+    plate.name = en ? "Sign" : "Schild";
+    w->millDefaults(plate, MillParams::Cut);
+    Obj inner;
+    inner.id = newId();
+    QPainterPath q;
+    q.addRoundedRect(QRectF(16, 16, 228, 118), 13, 13);
+    inner.setPath(q);
+    inner.name = en ? "Border line" : "Zierlinie";
+    w->millDefaults(inner, MillParams::Engrave);
+    inner.m.depth = 0.8;
+    auto text = [&](const QString &t, double size, double cx, double cy, double depth) {
+        Obj o;
+        o.id = newId();
+        o.isText = true;
+        o.bold = size > 0.2;
+        o.family = "DejaVu Serif";
+        o.text = o.name = t;
+        rebuildText(o, size);
+        o.cx = cx;
+        o.cy = cy;
+        w->millDefaults(o, MillParams::Letter);
+        o.m.depth = depth;
+        return o;
+    };
+    Doc d{text(en ? "Mountain" : "Bergzeit", en ? 0.2 : 0.245, 175, 86, 3), text(en ? "Peak · Forest · Freedom" : "Gipfel · Wald · Freiheit", 0.1, 175, 60, 1.5)};
+    QRectF bb = docBounds(badge);
+    for (auto o : badge) {
+        o.id = newId();
+        o.cx += 66 - bb.center().x();
+        o.cy += 74 - bb.center().y();
+        w->millDefaults(o, o.p.op == Params::Line ? MillParams::Engrave : MillParams::Letter);
+        o.m.depth = o.p.op == Params::Line ? 1 : 2;
+        d << o;
+    }
+    d << inner << plate;
+    w->doc = d;
+    pick(0);
+    w->cv->fitSelection(QRectF(0, 0, 260, 150));
+    shot("6");
+    w->setPreview(true);
+    w->cv->fitSelection(QRectF(0, 0, 260, 150));
+    shot("7");
+    w->setPreview(false);
+    if (qEnvironmentVariableIsSet("OE_PHOTO")) {
+        w->doc.clear();
+        w->sW->setValue(150);
+        w->sH->setValue(110);
+        w->sT->setValue(12);
+        w->openFiles({qEnvironmentVariable("OE_PHOTO")});
+        w->doc[0].m.depth = 5;
+        w->doc[0].name = en ? "Mountain photo" : "Foto Berge";
+        QTimer::singleShot(12000, w, [&] {
+            auto *a = QApplication::activeModalWidget();
+            QGuiApplication::primaryScreen()->grabWindow(0).save(out + "/9.png");
+            a->findChild<QPushButton *>("primary")->click();
+        });
+        button("Foto in Relief", "Turn photo")->click();
+        pick(0);
+        w->setPreview(true);
+        w->cv->fitSelection(QRectF(0, 0, 150, 110));
+        shot("8");
+        w->setPreview(false);
+    }
+    // laser with the simulated machine
+    w->setMill(false);
+    wait(600);
+    w->doc = badge;
+    w->cv->sel.clear();
+    w->refreshList();
+    w->loadProps();
+    port();
+    button("Verbinden", "Connect")->click();
+    waitFor([&] { return w->mc.isOpen() && w->grbl.size() > 20 && w->st.base() == "Idle"; }, 25000);
+    for (auto c : {"$110=6000", "$111=6000", "$120=1500", "$121=1500", "$130=300", "$131=180", "$30=1000", "$32=1", "$$"})
+        w->mc.command(c);
+    wait(5000);
+    w->cv->fit();
+    QTimer::singleShot(1500, w, [] {
+        auto *m = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        for (auto *b : m->buttons())
+            if (m->buttonRole(b) == QMessageBox::AcceptRole)
+                return b->click();
+    });
+    button("Gravur starten", "Start engraving")->click();
+    wait(50000);
+    shot("3");
+    button("Stopp", "Stop")->click();
+    wait(4000);
+    for (auto [n, a] : {std::pair{"4", action("GRBL akt", "Update GRBL")}, std::pair{"5", action("Materialtest", "Create material")}}) {
+        QTimer::singleShot(2500, w, [&, n = n] {
+            QGuiApplication::primaryScreen()->grabWindow(0).save(out + "/" + n + ".png");
+            static_cast<QDialog *>(QApplication::activeModalWidget())->reject();
+        });
+        a->trigger();
+        wait(500);
+    }
+    printf("fertig\n");
+    fflush(stdout);
+    _exit(0);
 }

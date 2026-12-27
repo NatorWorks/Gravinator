@@ -17,7 +17,7 @@ Free software for engraving and cutting with GRBL lasers on Linux and Windows. N
 
 ## New: milling with Carvinator
 
-**From version 1.1, coming soon:** Gravinator can now mill as well. One click on **Laser | Router** at the top right opens Carvinator for the CNC 3018 and similar GRBL machines.
+**Since version 1.1:** Gravinator can now mill as well. One click on **Laser | Router** at the top right opens Carvinator for the CNC 3018 and similar GRBL machines.
 
 - Cutting out with holding tabs, V-carved lettering, pockets, holes and circuit boards (Gerber and drill files)
 - 3D reliefs from images; an AI turns photos into a height map, entirely without internet
@@ -68,6 +68,15 @@ AppImage only: to reach the laser without administrator rights, choose **Laser â
 
 Values for a new material: use the material test in the **Laser** menu.
 
+## Carvinator: milling with the CNC 3018
+
+Switch between **Laser** and **Router** at the top right. **Unplug the laser first**, because laser and spindle share one output of the controller.
+
+1. **Workpiece:** enter material, size and thickness.
+2. **What should be milled?** Click an object: cut out, opening, line, lettering, pocket, drill, 3D relief or circuit board tracks (Gerber and drill files).
+3. **Zero point:** move the bit above the front left corner and set it.
+4. **Start milling:** the program names the bit and helps you set the height with a sheet of paper.
+
 ## Updates
 
 Gravinator asks this page for a new version when it starts (can be switched off) or from the **Help** menu. Nothing is installed until you click, and every file is compared with the checksum from GitHub first.
@@ -101,7 +110,7 @@ Windows version: [packaging/windows/BUILD.md](packaging/windows/BUILD.md).
 
 ## Donate
 
-The button "Donate a coffee" in the program opens the PayPal donation page of Sascha Pape in the browser.
+The coffee cup button in the program opens the PayPal donation page of Sascha Pape in the browser.
 
 ## Safety
 

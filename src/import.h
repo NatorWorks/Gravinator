@@ -7,3 +7,6 @@ bool importFile(const QString &file, double smax, Doc *out, QString *err, QStrin
 bool parseGcode(const QByteArray &data, QVector<Move> *out, QString *warn);
 QPainterPath traceImage(const QImage &img, int threshold, bool invert, double simplify);
 QVector<QPointF> simplify(const QVector<QPointF> &p, double tol);
+// Gerber and drill files. Coordinates stay as in the file so that all layers fit together.
+bool isBoardFile(const QString &file);
+bool importBoard(const QString &file, Doc *out, QString *err, QString *warn, bool *bottom);

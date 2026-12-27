@@ -3,7 +3,7 @@
 # QT = folder with Qt libs (PySide6 wheel, "PySide6/Qt"), XCB = folder with xcb helper libs, RUNTIME = AppImage runtime
 set -e
 : "${QT:?}" "${XCB:?}" "${RUNTIME:?}" "${FALLBACK:?}"
-cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.0.1; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
+cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.1; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
 grep -aq "$V" b/gravinator && [ -z "$(find src CMakeLists.txt -newer b/gravinator)" ] || { echo "b/gravinator is outdated, build first"; exit 1; }
 D=$W/deb; DESTDIR=$D cmake --install b --prefix /usr --strip >/dev/null
 # catalog entry: software managers search only the catalog, not the list of installed programs
@@ -25,6 +25,16 @@ Copyright: 2011-2016 Sungeun K. Jeon for Gnea Research LLC, 2009-2011 Simen Sval
 License: GPL-3+
 Comment: GRBL 1.1h, https://github.com/gnea/grbl
 
+Files: third_party/clipper2/*
+Copyright: 2010-2024 Angus Johnson
+License: BSL-1.0
+Comment: Clipper2 1.5.4, https://github.com/AngusJohnson/Clipper2
+
+Files: usr/lib/gravinator/models/depth.bin
+Copyright: 2024 Lihe Yang and the Depth Anything V2 authors
+License: Apache-2.0
+Comment: Depth Anything V2 Small, weights converted to 8 bit
+
 Files: usr/lib/gravinator/fallback/* usr/lib/gravinator/lib/* usr/lib/gravinator/plugins/*
 Copyright: The Qt Company Ltd., GNOME, FreeType, Unicode Inc., X.Org and Wayland contributors
 License: LGPL-3 and ICU and MIT and others
@@ -35,7 +45,7 @@ Comment: Qt 6.8.3, ICU 73, xcb-util, libxkbcommon, Wayland, unmodified except
 License: GPL-3+
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
 C
-printf 'gravinator (%s) stable; urgency=medium\n\n  * Symbol und Name oben links im Fenster\n\n -- Gravinator <noreply@localhost>  Thu, 24 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
+printf 'gravinator (%s) stable; urgency=medium\n\n  * Neu: Carvinator zum Fraesen mit der CNC\n\n -- Gravinator <noreply@localhost>  Mon, 28 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
 printf '.TH GRAVINATOR 1 2026-12-24\n.SH NAME\ngravinator \\- engrave and cut with GRBL lasers\n.SH SYNOPSIS\n.B gravinator\n[\\fIfile\\fR ...]\n.SH DESCRIPTION\nOpens projects (.gravi), images, SVG, DXF and G-code files.\n' | gzip -9n > $D/usr/share/man/man1/gravinator.1.gz
 # Qt and helper libraries, shared by all three packages
 B=$D/usr/lib/gravinator; mkdir -p $B/{bin,lib,plugins,translations,licenses}; mv $D/usr/bin/gravinator $B/bin/; install -m 755 packaging/gravinator.sh $B/gravinator.sh; ln -s ../lib/gravinator/gravinator.sh $D/usr/bin/gravinator
@@ -64,6 +74,7 @@ Description: Engrave and cut with GRBL lasers
  Prepares images, text, SVG, DXF and G-code and controls lasers with GRBL
  firmware: power and speed per object, focus light, framing, path preview,
  material test, calibration and firmware update for ATmega328P boards.
+ Includes a milling mode for small CNC routers such as the 3018.
 C
 printf '#!/bin/sh\nset -e\nif [ "$1" = configure ] && [ -d /run/udev ]; then\n  udevadm control --reload || true\n  udevadm trigger --subsystem-match=tty || true\nfi\n' > $D/DEBIAN/postinst; chmod 755 $D/DEBIAN/postinst
 cat > $D/DEBIAN/prerm <<'C'
@@ -99,6 +110,7 @@ Obsoletes: open-engraver < 2
 Prepares images, text, SVG, DXF and G-code and controls lasers with GRBL
 firmware: power and speed per object, focus light, framing, path preview,
 material test, calibration and firmware update for ATmega328P boards.
+Includes a milling mode for small CNC routers such as the 3018.
 %install
 mkdir -p %{buildroot}; cp -a $W/rpmroot/. %{buildroot}/
 mkdir -p %{buildroot}/usr/share/licenses/gravinator; cp $ROOT/LICENSE %{buildroot}/usr/share/licenses/gravinator/

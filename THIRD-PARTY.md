@@ -5,7 +5,16 @@ Gravinator selbst steht unter GPL-3.0-or-later (`LICENSE`), © 2026 Sascha Pape.
 
 **License texts / Lizenztexte:** `packaging/LICENSES-THIRD-PARTY.txt` (Qt, runtimes, installer, firmware) and/und `packaging/licenses/` (Linux libraries / Linux-Bibliotheken). Every package contains the texts for its parts / Jedes Paket enthält die Texte zu seinen Bestandteilen.
 
-**Source code / Quelltexte:** `gravinator-third-party-sources-1.0.tar`, attached to the release of the same version / liegt der Veröffentlichung mit derselben Version bei.
+**Source code / Quelltexte:** `gravinator-third-party-sources-1.0.tar`, attached to / liegt bei: https://github.com/NatorWorks/Gravinator/releases/tag/v1.0
+
+## Windows and/und Linux
+
+| Component / Bestandteil | Version | Files / Dateien | License / Lizenz | Text |
+|---|---|---|---|---|
+| Clipper2 | 1.5.4 | linked into the program / im Programm enthalten | BSL-1.0 | `clipper2.txt` |
+| Depth Anything V2 Small | 2024 | `models/depth.bin` (weights converted to 8 bit / Gewichte auf 8 Bit umgerechnet) | Apache-2.0 | `depth-anything-v2.txt` |
+
+Source code / Quelltexte: `third_party/clipper2`, `src/depth.cpp`, `models/convert.py`.
 
 ## Windows
 

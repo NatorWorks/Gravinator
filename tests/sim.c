@@ -18,7 +18,7 @@
 #include <time.h>
 #include <termios.h>
 #include <signal.h>
-static avr_t *avr; static int m; static FILE *lg; static int xon=1; static long px,py; static uint8_t portd; static int lastpwm=-1;
+static avr_t *avr; static int m; static FILE *lg; static int xon=1; static long px,py,pz; static uint8_t portd; static int lastpwm=-1;
 static uint8_t txb[1<<16]; static unsigned th,tt;
 static uint8_t q[1<<16]; static unsigned qh,qt;
 // DROP=n loses one of n bytes while the boot loader runs (bad USB cable)
@@ -27,9 +27,9 @@ static void out(struct avr_irq_t*i,uint32_t v,void*p){ if(lose()) return; q[qh++
 static void on(struct avr_irq_t*i,uint32_t v,void*p){ xon=1; }
 static void off(struct avr_irq_t*i,uint32_t v,void*p){ xon=0; }
 static int pwm(){ return (avr->data[0xB0]&0x80)?avr->data[0xB3]:0; }
-static void rec(char k){ fprintf(lg,"%c %llu %ld %ld %d\n",k,(unsigned long long)avr->cycle,px,py,pwm()); }
+static void rec(char k){ fprintf(lg,"%c %llu %ld %ld %d",k,(unsigned long long)avr->cycle,px,py,pwm()); if(getenv("ZLOG")) fprintf(lg," %ld",pz); fputc('\n',lg); }
 static void pd(struct avr_irq_t*i,uint32_t v,void*p){ uint8_t n=v; uint8_t r=n&~portd; int moved=0;
-  if(r&4){px+=(n&32)?-1:1;moved=1;} if(r&8){py+=(n&64)?-1:1;moved=1;} portd=n; if(moved)rec('s'); }
+  if(r&4){px+=(n&32)?-1:1;moved=1;} if(r&8){py+=(n&64)?-1:1;moved=1;} if(r&16){pz+=(n&128)?-1:1;moved=1;} portd=n; if(moved)rec('s'); }
 // SIGUSR1: jog cancel arrives in the instant after the move ended (sets EXEC_MOTION_CANCEL in GRBL, address from HANG)
 static volatile int hang; static void usr1(int x){ hang=1; }
 static avr_irq_t* boot(uint8_t*flash,uint8_t*ee){
@@ -70,7 +70,7 @@ int main(int c,char**a){
     struct pollfd p={m,POLLIN,0}; poll(&p,1,0);
     int hup=p.revents&POLLHUP;
     if(!hup&&!open_){open_=1; th=tt=qh=qt=0; memcpy(flash,avr->flash,32768); { avr_eeprom_desc_t d={.ee=ee,.offset=0,.size=1024}; avr_ioctl(avr,AVR_IOCTL_EEPROM_GET,&d); }
-      avr_terminate(avr); in=boot(flash,ee); nextrx=0; xon=1; c0=0; clock_gettime(CLOCK_MONOTONIC,&t0); portd=0; lastpwm=-1; px=py=0; fprintf(stderr,"reset by open\n");}
+      avr_terminate(avr); in=boot(flash,ee); nextrx=0; xon=1; c0=0; clock_gettime(CLOCK_MONOTONIC,&t0); portd=0; lastpwm=-1; px=py=pz=0; fprintf(stderr,"reset by open\n");}
     if(hup&&open_){open_=0; fflush(lg);}
     if(p.revents&POLLIN){ char b[4096]; int n=read(m,b,sizeof b); for(int i=0;i<n;i++) txb[th++&65535]=b[i]; }
     while(qt!=qh&&open_){ if(write(m,&q[qt&65535],1)==1) qt++; else break; }

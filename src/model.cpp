@@ -152,11 +152,31 @@ static Params fromJson(const QJsonObject &j) {
     p.gamma = D("gamma", 1, 0.1, 5);
     return p;
 }
+static QJsonObject toJson(const MillParams &p) {
+    return {{"op", p.op},     {"depth", p.depth}, {"through", p.through}, {"tabs", p.tabs}, {"tool", p.tool},
+            {"feed", p.feed}, {"step", p.step},   {"fine", p.fine},       {"lanes", p.lanes}};
+}
+static MillParams millFromJson(const QJsonObject &j) {
+    MillParams p;
+    p.op = qBound(0, j["op"].toInt(), int(MillParams::Isolate));
+    p.depth = qBound(0.01, j["depth"].toDouble(1), 100.0);
+    p.through = j["through"].toBool();
+    p.tabs = j["tabs"].toBool(true);
+    p.tool = j["tool"].toString();
+    p.feed = qBound(0.0, j["feed"].toDouble(), 10000.0);
+    p.step = qBound(0.0, j["step"].toDouble(), 20.0);
+    p.fine = qBound(0, j["fine"].toInt(1), 2);
+    p.lanes = qBound(1, j["lanes"].toInt(2), 20);
+    return p;
+}
 bool saveDoc(const QString &file, const Doc &d, QString *err) {
     QJsonArray a;
     for (auto &o : d) {
         QJsonObject j{{"kind", o.kind}, {"name", o.name}, {"on", o.on}, {"cx", o.cx}, {"cy", o.cy},           {"w", o.w},
                       {"h", o.h},       {"rot", o.rot},   {"fx", o.fx}, {"fy", o.fy}, {"params", toJson(o.p)}};
+        j["mill"] = toJson(o.m);
+        if (o.pcb)
+            j["pcb"] = o.pcb;
         if (o.kind == Obj::Image) {
             QByteArray b;
             QBuffer buf(&b);
@@ -226,6 +246,8 @@ bool loadDoc(const QString &file, Doc *d, QString *err) {
         o.name = j["name"].toString();
         o.on = j["on"].toBool(true);
         o.p = fromJson(j["params"].toObject());
+        o.m = millFromJson(j["mill"].toObject());
+        o.pcb = qBound(0, j["pcb"].toInt(), 3);
         if (o.kind == Obj::Image) {
             o.img.loadFromData(QByteArray::fromBase64(j["png"].toString().toLatin1()));
             if (o.img.isNull())

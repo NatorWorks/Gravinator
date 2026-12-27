@@ -44,6 +44,7 @@ class Machine : public QThread {
         ovF = feed;
         ovS = power;
     } // percent, 10..200
+    void setMill(bool on) { m_mill = on; } // a paused router keeps its spindle running
     bool focusOn() const { return m_focus; }
     bool jobActive() const { return m_job; }
     int versionTimes10() const { return m_ver; } // 11 = GRBL 1.1
@@ -93,7 +94,7 @@ class Machine : public QThread {
     Waker waker;
     QString portName;
     int baudWanted = 115200;
-    std::atomic<bool> quit{false}, m_ready{false}, m_focus{false}, m_job{false};
+    std::atomic<bool> quit{false}, m_ready{false}, m_focus{false}, m_job{false}, m_mill{false};
     std::atomic<int> m_ver{0}, ovF{100}, ovS{100};
     int curF = 100, curS = 100;
     qint64 ovAt = 0;
