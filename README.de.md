@@ -25,8 +25,6 @@ Freie Software zum Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windo
 |---|---|
 | ![GRBL-Update](docs/de-4-grbl-update.png) | ![Materialtest](docs/de-5-materialtest.png) |
 
-<img width="1319" height="893" alt="Gravinator" src="https://github.com/user-attachments/assets/8454ca0a-0997-4514-9b31-631f10d6540a" />
-
 ## Installieren
 
 Alle Dateien: [neueste Version](https://github.com/NatorWorks/Gravinator/releases/latest)
