@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 // Runs a real AVR firmware (optiboot + optional GRBL hex) and offers its UART as a pseudo terminal.
 // usage: sim <link> <log> <bootloader.hex> [app.hex]     opening the port resets the chip, like DTR on an Arduino
 #define _GNU_SOURCE

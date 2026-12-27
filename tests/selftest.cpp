@@ -1,4 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 // Tests against a real GRBL running in tests/sim.c, and offline checks of import and path generation.
+#include "update.h"
 #include "machine.h"
 #include "firmware.h"
 #include "import.h"
@@ -48,6 +51,31 @@ static void put(const QString &f, const QByteArray &d) {
 }
 
 static void offline() {
+    { // updates
+        chk(Updater::cleanRepo("https://github.com/Max-M/gravinator.git") == "Max-M/gravinator" &&
+                Updater::cleanRepo(" github.com/a/b/releases ") == "a/b" && Updater::cleanRepo("a/b") == "a/b" &&
+                Updater::cleanRepo("https://evil.example/a/b").isEmpty() && Updater::cleanRepo("a").isEmpty() &&
+                Updater::cleanRepo("a/..").isEmpty(),
+            "Update: Adresse");
+        chk(Updater::newer("1.10.0", "1.9.9") && !Updater::newer("1.4", "1.4.0") && !Updater::newer("1.3.9", "1.4.0"),
+            "Update: Versionsvergleich");
+        const QByteArray h(64, 'a');
+        auto js = [&](QByteArray url, QByteArray dig) {
+            return "{\"tag_name\":\"v2.0.1\",\"assets\":[{\"name\":\"other.deb\"},{\"name\":\"gravinator_2.0.1_amd64.deb\",\"size\":5,"
+                   "\"digest\":\"" + dig + "\",\"browser_download_url\":\"" + url + "\"}]}";
+        };
+        Release r;
+        const QByteArray good = "https://github.com/a/b/releases/download/v2.0.1/gravinator_2.0.1_amd64.deb";
+        bool ok = Updater::parse(js(good, "sha256:" + h), "a/b", Updater::Deb, r).isEmpty() && r.version == "2.0.1" && r.sha256 == h &&
+                  !r.asset.isEmpty();
+        Updater::parse(js(good, "sha256:" + h), "a/b", Updater::Rpm, r);
+        ok &= r.asset.isEmpty();
+        Updater::parse(js("https://github.com/x/b/releases/download/v2/gravinator_2.0.1_amd64.deb", "sha256:" + h), "a/b", Updater::Deb, r);
+        ok &= r.asset.isEmpty();
+        Updater::parse(js(good, ""), "a/b", Updater::Deb, r);
+        ok &= r.asset.isEmpty() && !Updater::parse("quatsch", "a/b", Updater::Deb, r).isEmpty();
+        chk(ok, "Update: nur passende, geprüfte Dateien des eigenen Projekts");
+    }
     GrblSettings g{{100, 80}, {101, 80}, {110, 6000}, {111, 6000}, {120, 500}, {121, 500}, {30, 1000}, {32, 1}};
     JobOptions o;
     o.grbl = g;

@@ -2,8 +2,8 @@
 # Creates self-contained .deb, .rpm and AppImage in dist/. Expects a finished build in b/.
 # QT = folder with Qt libs (PySide6 wheel, "PySide6/Qt"), XCB = folder with xcb helper libs, RUNTIME = AppImage runtime
 set -e
-: "${QT:?}" "${XCB:?}" "${RUNTIME:?}" "${LICENSES:?}" "${FALLBACK:?}"
-cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.2.0; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
+: "${QT:?}" "${XCB:?}" "${RUNTIME:?}" "${FALLBACK:?}"
+cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.0; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
 grep -aq "$V" b/gravinator && [ -z "$(find src CMakeLists.txt -newer b/gravinator)" ] || { echo "b/gravinator is outdated, build first"; exit 1; }
 D=$W/deb; DESTDIR=$D cmake --install b --prefix /usr --strip >/dev/null
 # catalog entry: software managers search only the catalog, not the list of installed programs
@@ -35,7 +35,7 @@ Comment: Qt 6.8.3, ICU 73, xcb-util, libxkbcommon, Wayland, unmodified except
 License: GPL-3+
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
 C
-printf 'gravinator (%s) stable; urgency=medium\n\n  * Gemeinsame Fassung fuer Linux und Windows\n\n -- Gravinator <noreply@localhost>  Thu, 24 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
+printf 'gravinator (%s) stable; urgency=medium\n\n  * Erste offizielle Version\n\n -- Gravinator <noreply@localhost>  Thu, 24 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
 printf '.TH GRAVINATOR 1 2026-12-24\n.SH NAME\ngravinator \\- engrave and cut with GRBL lasers\n.SH SYNOPSIS\n.B gravinator\n[\\fIfile\\fR ...]\n.SH DESCRIPTION\nOpens projects (.gravi), images, SVG, DXF and G-code files.\n' | gzip -9n > $D/usr/share/man/man1/gravinator.1.gz
 # Qt and helper libraries, shared by all three packages
 B=$D/usr/lib/gravinator; mkdir -p $B/{bin,lib,plugins,translations,licenses}; mv $D/usr/bin/gravinator $B/bin/; install -m 755 packaging/gravinator.sh $B/gravinator.sh; ln -s ../lib/gravinator/gravinator.sh $D/usr/bin/gravinator
@@ -47,7 +47,7 @@ cp $QT/translations/qtbase_de.qm $B/translations/ 2>/dev/null || true
 patchelf --set-rpath '$ORIGIN/../lib' $B/bin/gravinator; for f in $B/lib/*.so*; do patchelf --set-rpath '$ORIGIN' $f; done; find $B/plugins -name '*.so' -exec patchelf --set-rpath '$ORIGIN/../../lib' {} +
 printf '[Paths]\nPrefix = ..\nPlugins = plugins\nTranslations = translations\n' > $B/bin/qt.conf
 strip --strip-unneeded $B/lib/*.so* 2>/dev/null || true
-cp $LICENSES/* $B/licenses/
+cp packaging/licenses/* packaging/LICENSES-THIRD-PARTY.txt THIRD-PARTY.md $B/licenses/
 cp -a $D $W/rpmroot; rm -rf $W/rpmroot/DEBIAN $W/rpmroot/usr/share/doc
 cat > $D/DEBIAN/control <<C
 Package: gravinator

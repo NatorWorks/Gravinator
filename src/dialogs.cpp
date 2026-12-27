@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #include "dialogs.h"
 #include "firmware.h"
 #include "serial.h"

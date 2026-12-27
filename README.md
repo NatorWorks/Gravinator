@@ -1,74 +1,99 @@
-<img width="1319" height="893" alt="Screenshot 2026-12-25 000540" src="https://github.com/user-attachments/assets/8454ca0a-0997-4514-9b31-631f10d6540a" />
+# Gravinator
 
+**English** | [Deutsch](README.de.md)
 
-Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windows. 
-Native Anwendung in C++ mit Qt 6. Lizenz: GPL 3.
+Free software for engraving and cutting with GRBL lasers on Linux and Windows. Native application in C++ with Qt 6, user interface in English and German.
 
-## Installieren
+![Gravinator](docs/en-1-design.png)
 
-| System | Befehl |
+## Features
+
+- Import, arrange and engrave or cut images, text, SVG, DXF and G-code
+- Laser power, speed and passes for each object, preview of the laser path
+- Weak focus light with one click, manual Z axis
+- Trace the frame, material test, calibrate dimensions, return to the origin
+- GRBL update for controllers with ATmega328P, with a backup of the old firmware
+- Program updates directly from here, only after you click
+
+## Screenshots
+
+| Preview: brown is engraved, blue is travel | Engraving with progress |
 |---|---|
-| Windows 10 / 11 (64 Bit) | `Gravinator-1.2.0-Setup.exe` doppelklicken |
-| Debian 12+, Ubuntu 22.04+, Linux Mint 21+ | `sudo dpkg -i gravinator_1.2.0_amd64.deb` |
-| Fedora | `sudo rpm -Uvh gravinator-1.2.0-1.x86_64.rpm` |
-| Andere (AppImage) | `chmod +x Gravinator-1.2.0-x86_64.AppImage`, dann starten |
+| ![Preview: brown is engraved, blue is travel](docs/en-2-preview.png) | ![Engraving with progress](docs/en-3-engraving.png) |
 
-Alle Pakete sind vollständig: Qt, Bildformate und GRBL-Firmware sind enthalten, es wird nichts aus dem Internet nachgeladen. Die Pakete verlangen keine anderen Pakete; auch Grundbibliotheken, die im System fehlen, bringen sie mit.
+| GRBL update | Material test |
+|---|---|
+| ![GRBL update](docs/en-4-grbl-update.png) | ![Material test](docs/en-5-material-test.png) |
 
-Nur AppImage: Damit der Laser ohne Administratorrechte erreichbar ist, einmal **Laser → USB-Zugriff einrichten** wählen und das USB-Kabel neu einstecken. Die Pakete erledigen das selbst.
+## Install
 
-## Erste Schritte
+All files: [latest release](https://github.com/NatorWorks/Gravinator/releases/latest)
 
-1. Schutzbrille für die Wellenlänge des Lasers aufsetzen.
-2. USB-Kabel anschließen, **Verbinden**. Die Baudrate wird automatisch gefunden.
-3. **Fokuslicht einschalten**: Der Laser leuchtet ganz schwach (Vorgabe 1 %), bis der Punkt scharf gestellt ist. Er geht nach 120 Sekunden von selbst aus. Bei motorisierter Höhe mit **Z auf** und **Z ab** scharf stellen, das Licht bleibt dabei an. Fährt Z verkehrt herum: Laser → GRBL-Einstellungen, `$3` um 4 erhöhen (oder verringern, wenn die 4 schon enthalten ist).
-4. Laserkopf an die linke untere Ecke des Materials fahren, **Nullpunkt hier**.
-5. Datei importieren, **Laserstärke** und **Tempo** einstellen.
-6. **Rahmen abfahren**, dann **Gravur starten**.
+| System | File and command |
+|---|---|
+| Windows 10 / 11 (64-bit) | double-click `Gravinator-VERSION-Setup.exe` |
+| Debian 12+, Ubuntu 22.04+, Linux Mint 21+ | `sudo dpkg -i gravinator_VERSION_amd64.deb` |
+| Fedora | `sudo rpm -Uvh gravinator-VERSION-1.x86_64.rpm` |
+| Others (AppImage) | `chmod +x Gravinator-VERSION-x86_64.AppImage`, then start it |
 
-Werte für neues Material: **Laser → Materialtest erstellen**.
+All packages are complete: Qt, image formats and the GRBL firmware are included, nothing is downloaded later.
 
-## Deinstallieren
+AppImage only: to reach the laser without administrator rights, choose **Laser → Set up USB access** once and plug the USB cable in again. The packages do this themselves.
 
-- **Im Programm:** Hilfe → Gravinator deinstallieren. Auf Wunsch werden auch Einstellungen und Firmware-Sicherungen gelöscht. Geht auch per Rechtsklick auf das Programmsymbol.
-- **Softwaremanager:** nach „Gravinator“ suchen, dann „Entfernen“. Erscheint es nach der Installation noch nicht, den Softwaremanager einmal schließen und die Paketliste neu laden.
-- **Terminal:** `sudo apt purge gravinator` (Debian, Ubuntu, Mint) oder `sudo dnf remove gravinator` (Fedora)
+**Windows warning:** the installer is not signed with a purchased certificate, so Windows shows "Windows protected your PC". Click "More info" and "Run anyway".
 
-**Fedora 45 mit Discover 6.8.4:** Discover stürzt dort zurzeit beim Entfernen von RPM-Paketen ab, egal welches Programm entfernt wird (KDE-Fehler 530083). Nimm so lange den Weg über das Programm oder das Terminal.
+## First steps
 
-Projekte und Bilder bleiben immer erhalten.
+1. Put on safety glasses for the wavelength of your laser.
+2. Plug in the USB cable, **Connect**. The baud rate is found automatically.
+3. **Switch focus light on**: the laser glows very weakly (1 % by default) until the spot is sharp. It switches itself off after 120 seconds.
+4. Move the head to the lower left corner of the material, **Set origin here**.
+5. Import a file, set **Laser power** and **Speed**.
+6. **Trace frame**, then **Start engraving**.
 
-## Sprache
+Values for a new material: use the material test in the **Laser** menu.
 
-Oben rechts mit **DE | EN** zwischen Deutsch und Englisch umschalten.
+## Updates
 
-Nach der Gravur fährt der Kopf bei ausgeschaltetem Laser zum Nullpunkt zurück. Abschalten: **Laser → Programm-Einstellungen → Nach der Gravur zum Nullpunkt zurückfahren**.
+Gravinator asks this page for a new version when it starts (can be switched off) or from the **Help** menu. Nothing is installed until you click, and every file is compared with the checksum from GitHub first.
 
-## Windows
+## Uninstall
 
-- **Warnung beim Installieren:** Der Installer ist nicht mit einem gekauften Zertifikat signiert. Windows zeigt deshalb „Der Computer wurde durch Windows geschützt“. Auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
-- **Laser erscheint nicht:** Steht er im Geräte-Manager unter „Andere Geräte“, fehlt der USB-Treiber (meist CH340). Windows Update bietet ihn unter „Optionale Updates“ an.
-- **Entfernen:** Einstellungen → Apps → Gravinator → Deinstallieren, oder im Programm unter Hilfe.
+- **In the program:** Help menu
+- **Windows:** Settings → Apps → Gravinator
+- **Linux:** in the software manager, or `sudo apt purge gravinator` (Debian, Ubuntu, Mint) or `sudo dnf remove gravinator` (Fedora)
 
-## Hilfe bei Problemen
+Projects and images are always kept.
 
-- **Es wird immer am Nullpunkt oder am Laserkopf graviert:** Im Feld Auftrag „Position: wie gezeichnet“ wählen.
-- **Laser erscheint nicht (CH340):** Auf manchen Systemen belegt `brltty` (Dienst für Braillezeilen) den Anschluss. Wer keine Braillezeile nutzt: `sudo apt remove brltty`, dann USB neu einstecken.
-- **Dunkle Punkte beim Gravieren:** Der Lasermodus `$32` muss 1 sein. Gravinator bietet das beim Start an.
-- **Maße stimmen nicht:** Laser → Maße kalibrieren.
-- **Zeilen hin und zurück sind versetzt:** Laser → Programm-Einstellungen → Versatz der Rückzeilen.
+## Troubleshooting
 
-## Wayland und X11
+- **Laser not listed on Windows:** the USB driver (usually CH340) is missing. Windows Update offers it under "Optional updates".
+- **Laser not listed on Linux (CH340):** on some systems `brltty` (a service for braille displays) occupies the port. If you do not use a braille display: `sudo apt remove brltty`, then plug in USB again.
+- **Engraving always starts at the origin or at the head:** choose "Position: as drawn" in the Job box.
+- **Dark dots:** laser mode `$32` must be 1. Gravinator offers this at the start.
+- **Window does not open on Linux:** `QT_QPA_PLATFORM=xcb gravinator`. Wayland and X11 are both supported.
 
-Beides ist eingebaut und wird automatisch gewählt. Bei Anzeigeproblemen unter **Laser → Programm-Einstellungen → Anzeige** fest umstellen. Startet das Fenster gar nicht: `QT_QPA_PLATFORM=xcb gravinator`.
+## Update GRBL
 
-## GRBL aktualisieren
+Works directly over USB for controllers with ATmega328P and boot loader (Arduino Uno/Nano and compatible laser boards). The chip is checked and the old firmware is saved before writing. ESP32 and STM32 controllers can be used, but not updated.
 
-Geht direkt über USB für Steuerungen mit ATmega328P und Bootloader (Arduino Uno/Nano und baugleiche Laserplatinen). Vor dem Schreiben wird der Chip geprüft und die alte Firmware gesichert (`~/.local/share/gravinator/gravinator/firmware`). ESP32- und STM32-Steuerungen werden bedient, aber nicht aktualisiert.
-
-## Selbst bauen
-
-Windows-Fassung: siehe packaging/windows/BUILD.md.
+## Build
 
     sudo apt install g++ cmake qt6-base-dev libqt6svg6-dev libgl1-mesa-dev
     cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+
+Windows version: [packaging/windows/BUILD.md](packaging/windows/BUILD.md).
+
+## Donate
+
+The button "Donate a coffee" in the program opens the PayPal donation page of Sascha Pape in the browser.
+
+## Safety
+
+Laser light can permanently damage your eyes and start fires. Always wear safety glasses for the wavelength of your laser, provide extraction and never leave the laser running unattended. The program comes without warranty (see license).
+
+## License
+
+© 2026 Sascha Pape, GPL-3.0-or-later, see [LICENSE](LICENSE). Included third-party components, their licenses and source code: [THIRD-PARTY.md](THIRD-PARTY.md). Parts of the program code, the texts and the packaging scripts were created with AI assistance (Claude).
+
+Gravinator is an independent project and is not affiliated with the developers of GRBL or Qt or with laser manufacturers.

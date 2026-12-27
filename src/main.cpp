@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #include "dialogs.h"
 #include "mainwindow.h"
 #include <QApplication>
@@ -30,6 +32,7 @@ QToolBar { background: #24282D; border: 0; border-bottom: 1px solid #14161A; pad
 QToolButton { color: #D9DEE3; padding: 6px 10px; border-radius: 5px; background: transparent; border: 0; }
 QToolButton:hover { background: #343A41; } QToolButton:checked { background: #2F6FED; color: white; } QToolButton:disabled { color: #636B74; }
 QToolButton#lang { padding: 6px 8px; font-weight: 600; }
+QToolButton#coffee { background: #FFD43B; color: #1D1505; font-weight: 600; padding: 6px 14px; margin-right: 8px; } QToolButton#coffee:hover { background: #FFE066; } QToolButton#coffee:pressed { background: #E8BD20; }
 QMenuBar { background: #24282D; } QMenuBar::item { padding: 5px 10px; background: transparent; } QMenuBar::item:selected { background: #343A41; }
 QGroupBox { border: 1px solid #383E46; border-radius: 7px; margin-top: 9px; padding: 10px 8px 8px 8px; font-weight: 600; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #C4CBD2; }
 QPushButton { background: #383F47; border: 1px solid #48505A; border-radius: 5px; padding: 6px 10px; color: #E8EBEE; } QPushButton:hover { background: #434B55; } QPushButton:pressed { background: #2C3238; } QPushButton:disabled { color: #6D757E; background: #2C3136; border-color: #363C43; }

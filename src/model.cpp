@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #include "model.h"
 #include <QBuffer>
 #include <QFile>

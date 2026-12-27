@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #include "mainwindow.h"
 #include "dialogs.h"
 #include "import.h"
 #include "serial.h"
+#include "update.h"
 #include <QtWidgets>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -45,6 +48,19 @@ MainWindow::MainWindow() {
     const QSize scr = QGuiApplication::primaryScreen()->availableSize();
     resize(qMin(1320, scr.width()), qMin(860, scr.height() - 40)); // room for the title bar
     firstStart = !restoreGeometry(cfg.value("geo").toByteArray());
+    // a moment after the start, so that it never delays the program
+    QTimer::singleShot(3000, this, [this] {
+        if (!cfg.value("updateCheck", true).toBool() || Updater::repo().isEmpty())
+            return;
+        auto *u = new Updater(this);
+        connect(u, &Updater::failed, u, &QObject::deleteLater); // no message: working offline is fine
+        connect(u, &Updater::found, this, [this, u](const Release &r) {
+            u->deleteLater();
+            if (Updater::newer(r.version, OE_VERSION) && cfg.value("updateSkip").toString() != r.version)
+                offerUpdate(r);
+        });
+        u->check();
+    });
     // If the window loses the focus while a jog button is held, the release may never arrive: stop the head
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState a) {
         if (a != Qt::ApplicationActive && jogHeld) {
@@ -52,6 +68,15 @@ MainWindow::MainWindow() {
             mc.cancelJog();
         }
     });
+}
+
+// never disturbs: waits until no engraving runs, the focus light is off and no other window is open
+void MainWindow::offerUpdate(const Release &r) {
+    if (mc.jobActive() || jogHeld || bFocus->isChecked() || QApplication::activeModalWidget() || QApplication::activePopupWidget()) {
+        QTimer::singleShot(20000, this, [this, r] { offerUpdate(r); });
+        return;
+    }
+    updateDialog(this, &r);
 }
 
 void MainWindow::setLanguage(const QString &lang) {
@@ -787,6 +812,22 @@ void MainWindow::buildConsole() {
     dock->hide();
 }
 
+static const char *donateUrl =
+    "https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=sascha.pape%40gmx.net&item_name=Gravinator&currency_code=EUR";
+
+// opens the donation page in the browser; Gravinator itself never goes online
+void MainWindow::donate() {
+    if (QDesktopServices::openUrl(QUrl(donateUrl, QUrl::StrictMode)))
+        return;
+    QMessageBox m(this);
+    m.setWindowTitle(L("Kaffee spendieren", "Donate a coffee"));
+    m.setText(L("Der Browser ließ sich nicht öffnen. Diese Adresse führt zur Spendenseite:",
+                "The browser could not be opened. This address leads to the donation page:"));
+    m.setInformativeText(donateUrl);
+    m.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m.exec();
+}
+
 void MainWindow::buildMenus() {
     auto *tb = addToolBar("main");
     tb->setMovable(false);
@@ -927,10 +968,20 @@ void MainWindow::buildMenus() {
         mc.close();
         std::_Exit(0);
     });
+    add(h, L("Nach Updates suchen …", "Check for updates …"), {}, [this] { updateDialog(this); });
+    add(h, L("Kaffee spendieren", "Donate a coffee"), {}, [this] { donate(); });
     add(h, L("Über Gravinator", "About Gravinator"), {}, [this] { about(); });
     auto *sp = new QWidget;
     sp->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     tb->addWidget(sp);
+    auto *cf = new QToolButton;
+    cf->setObjectName("coffee");
+    cf->setText(L("Kaffee spendieren", "Donate a coffee"));
+    cf->setToolTip(L("Gravinator mit einer Spende über PayPal unterstützen (öffnet den Browser)",
+                     "Support Gravinator with a PayPal donation (opens the browser)"));
+    cf->setCursor(Qt::PointingHandCursor);
+    connect(cf, &QToolButton::clicked, this, [this] { donate(); });
+    tb->addWidget(cf);
     // language switch: in the menu and always visible in the toolbar. Its names are the same in both languages.
     auto *lm = vw->addMenu(L("Sprache (Language)", "Language (Sprache)"));
     auto *grp = new QActionGroup(lm);
@@ -2047,8 +2098,11 @@ void MainWindow::prefs() {
     cv->update();
 }
 void MainWindow::about() {
-    QMessageBox::about(
-        this, "Gravinator",
+    QMessageBox m(this);
+    m.setWindowTitle("Gravinator");
+    m.setIconPixmap(windowIcon().pixmap(64, 64));
+    m.setTextFormat(Qt::RichText);
+    m.setText(
         QString::fromUtf8("<h3>Gravinator %1</h3><p>© 2026 Sascha Pape</p><p>%2</p><p>%3</p><p>%4</p>")
             .arg(QApplication::applicationVersion(),
                  L("Freie Software zum Gravieren und Schneiden mit GRBL-Lasern. Lizenz: GPL 3 oder neuer.",
@@ -2058,6 +2112,11 @@ void MainWindow::about() {
                  L("Anzeige: ", "Display: ") + (QGuiApplication::platformName() == "windows"            ? "Windows"
                                                 : QGuiApplication::platformName().startsWith("wayland") ? "Wayland"
                                                                                                         : "X11")));
+    auto *cf = m.addButton(L("Kaffee spendieren", "Donate a coffee"), QMessageBox::ActionRole);
+    m.setDefaultButton(m.addButton(QMessageBox::Ok));
+    m.exec();
+    if (m.clickedButton() == cf)
+        donate();
 }
 void MainWindow::closeEvent(QCloseEvent *e) {
     if (mc.jobActive() && QMessageBox::question(this, "Gravinator",

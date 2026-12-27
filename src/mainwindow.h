@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #pragma once
 #include "canvas.h"
 #include "machine.h"
@@ -21,6 +23,8 @@ class QLineEdit;
 class QToolBar;
 class QDockWidget;
 class QTimer;
+
+struct Release;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -85,6 +89,8 @@ class MainWindow : public QMainWindow {
     void keepAwake(bool on);
     void prefs();
     void about();
+    void donate();
+    void offerUpdate(const Release &r);
     void materials(int action);
     Obj *current();
     double focusPercent() const;

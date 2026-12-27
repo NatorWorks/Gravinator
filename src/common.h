@@ -1,4 +1,5 @@
-// Gravinator - GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sascha Pape
 #pragma once
 #include <QString>
 #include <QMap>
