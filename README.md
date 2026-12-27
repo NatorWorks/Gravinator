@@ -15,6 +15,21 @@ Free software for engraving and cutting with GRBL lasers on Linux and Windows. N
 - GRBL update for controllers with ATmega328P, with a backup of the old firmware
 - Program updates directly from here, only after you click
 
+## New: milling with Carvinator
+
+**From version 1.1, coming soon:** Gravinator can now mill as well. One click on **Laser | Router** at the top right opens Carvinator for the CNC 3018 and similar GRBL machines.
+
+- Cutting out with holding tabs, V-carved lettering, pockets, holes and circuit boards (Gerber and drill files)
+- 3D reliefs from images; an AI turns photos into a height map, entirely without internet
+- Preview of the finished workpiece with bits and duration
+- Guided height setting with a sheet of paper
+
+| Designing a sign | What the finished workpiece looks like |
+|---|---|
+| ![Carvinator: designing a sign](docs/en-6-carvinator.png) | ![Preview of the milled sign](docs/en-7-milling-preview.png) |
+
+![3D relief from a photo](docs/en-8-relief.png)
+
 ## Screenshots
 
 | Preview: brown is engraved, blue is travel | Engraving with progress |

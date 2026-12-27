@@ -15,6 +15,21 @@ Freie Software zum Gravieren und Schneiden mit GRBL-Lasern unter Linux und Windo
 - GRBL-Update für Steuerungen mit ATmega328P, mit Sicherung der alten Firmware
 - Updates des Programms direkt von hier, erst nach einem Klick
 
+## Neu: Fräsen mit Carvinator
+
+**Ab Version 1.1, sie erscheint in Kürze:** Gravinator kann jetzt auch fräsen. Mit einem Klick auf **Laser | Fräse** oben rechts öffnet sich Carvinator für die CNC 3018 und ähnliche GRBL-Maschinen.
+
+- Ausschneiden mit Haltestegen, V-Schrift, Taschen, Bohrungen und Platinen (Gerber- und Bohrdateien)
+- 3D-Reliefs aus Bildern; eine KI macht aus Fotos eine Höhenkarte, ganz ohne Internet
+- Vorschau des fertigen Werkstücks mit Fräsern und Dauer
+- Geführtes Einstellen der Höhe mit einem Blatt Papier
+
+| Schild entwerfen | So sieht das fertige Werkstück aus |
+|---|---|
+| ![Carvinator: Schild entwerfen](docs/de-6-carvinator.png) | ![Vorschau des gefrästen Schilds](docs/de-7-fraes-vorschau.png) |
+
+![3D-Relief aus einem Foto](docs/de-8-relief.png)
+
 ## Bilder
 
 | Vorschau: braun ist graviert, blau sind Leerfahrten | Laufende Gravur mit Fortschritt |
