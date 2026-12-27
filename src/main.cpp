@@ -33,7 +33,7 @@ QToolButton { color: #D9DEE3; padding: 6px 10px; border-radius: 5px; background:
 QToolButton:hover { background: #343A41; } QToolButton:checked { background: #2F6FED; color: white; } QToolButton:disabled { color: #636B74; }
 QToolButton#lang { padding: 6px 8px; font-weight: 600; }
 QToolButton#coffee { background: #FFD43B; color: #1D1505; font-weight: 600; padding: 6px 14px; margin-right: 8px; } QToolButton#coffee:hover { background: #FFE066; } QToolButton#coffee:pressed { background: #E8BD20; }
-QMenuBar { background: #24282D; } QMenuBar::item { padding: 5px 10px; background: transparent; } QMenuBar::item:selected { background: #343A41; }
+QMenuBar { background: #24282D; } QWidget#appname, QWidget#appname QLabel { background: transparent; font-weight: 600; } QMenuBar::item { padding: 5px 10px; background: transparent; } QMenuBar::item:selected { background: #343A41; }
 QGroupBox { border: 1px solid #383E46; border-radius: 7px; margin-top: 9px; padding: 10px 8px 8px 8px; font-weight: 600; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #C4CBD2; }
 QPushButton { background: #383F47; border: 1px solid #48505A; border-radius: 5px; padding: 6px 10px; color: #E8EBEE; } QPushButton:hover { background: #434B55; } QPushButton:pressed { background: #2C3238; } QPushButton:disabled { color: #6D757E; background: #2C3136; border-color: #363C43; }
 QPushButton#primary { background: #2F6FED; border-color: #2F6FED; color: white; font-weight: 600; } QPushButton#primary:hover { background: #4A84F2; } QPushButton#primary:disabled { background: #2B3850; border-color: #2B3850; color: #7F8CA3; }
@@ -152,10 +152,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     MainWindow w;
-    if (w.firstStart && w.screen()->size().height() < 900) // small displays: use all of it
-        w.showMaximized();
-    else
-        w.show();
+    w.showMaximized();
     if (app.arguments().size() > 1)
         QTimer::singleShot(0, &w, [&] { w.openFiles(app.arguments().mid(1)); });
 #ifdef OE_SELFTEST

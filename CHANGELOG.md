@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.0.1 (27.12.2026)
+- Oben links im Fenster stehen jetzt das Programmsymbol und der Name.
+- Das Fenster startet jetzt maximiert.
+- Bei der Installation entsteht eine Verknüpfung auf dem Schreibtisch.
+
 ## 1.0 (27.12.2026)
 - Erste offizielle Version. Das Programm entspricht der Testversion 1.4.2, nur die Versionsnummer ist neu.
 

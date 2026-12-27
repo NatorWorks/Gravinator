@@ -829,6 +829,17 @@ void MainWindow::donate() {
 }
 
 void MainWindow::buildMenus() {
+    // icon and name to the left of the menu
+    auto *brand = new QWidget;
+    brand->setObjectName("appname");
+    auto *row = new QHBoxLayout(brand);
+    row->setContentsMargins(8, 0, 8, 0);
+    row->setSpacing(7);
+    auto *logo = new QLabel;
+    logo->setPixmap(QIcon(":/icon.svg").pixmap(QSize(20, 20), devicePixelRatioF()));
+    row->addWidget(logo);
+    row->addWidget(new QLabel("Gravinator"));
+    menuBar()->setCornerWidget(brand, Qt::TopLeftCorner);
     auto *tb = addToolBar("main");
     tb->setMovable(false);
     tb->setObjectName("tb");

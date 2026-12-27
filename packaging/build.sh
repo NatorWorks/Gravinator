@@ -3,7 +3,7 @@
 # QT = folder with Qt libs (PySide6 wheel, "PySide6/Qt"), XCB = folder with xcb helper libs, RUNTIME = AppImage runtime
 set -e
 : "${QT:?}" "${XCB:?}" "${RUNTIME:?}" "${FALLBACK:?}"
-cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.0; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
+cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.0.1; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
 grep -aq "$V" b/gravinator && [ -z "$(find src CMakeLists.txt -newer b/gravinator)" ] || { echo "b/gravinator is outdated, build first"; exit 1; }
 D=$W/deb; DESTDIR=$D cmake --install b --prefix /usr --strip >/dev/null
 # catalog entry: software managers search only the catalog, not the list of installed programs
@@ -35,7 +35,7 @@ Comment: Qt 6.8.3, ICU 73, xcb-util, libxkbcommon, Wayland, unmodified except
 License: GPL-3+
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
 C
-printf 'gravinator (%s) stable; urgency=medium\n\n  * Erste offizielle Version\n\n -- Gravinator <noreply@localhost>  Thu, 24 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
+printf 'gravinator (%s) stable; urgency=medium\n\n  * Symbol und Name oben links im Fenster\n\n -- Gravinator <noreply@localhost>  Thu, 24 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
 printf '.TH GRAVINATOR 1 2026-12-24\n.SH NAME\ngravinator \\- engrave and cut with GRBL lasers\n.SH SYNOPSIS\n.B gravinator\n[\\fIfile\\fR ...]\n.SH DESCRIPTION\nOpens projects (.gravi), images, SVG, DXF and G-code files.\n' | gzip -9n > $D/usr/share/man/man1/gravinator.1.gz
 # Qt and helper libraries, shared by all three packages
 B=$D/usr/lib/gravinator; mkdir -p $B/{bin,lib,plugins,translations,licenses}; mv $D/usr/bin/gravinator $B/bin/; install -m 755 packaging/gravinator.sh $B/gravinator.sh; ln -s ../lib/gravinator/gravinator.sh $D/usr/bin/gravinator
@@ -76,6 +76,8 @@ if [ "$1" = remove ]; then
 fi
 C
 chmod 755 $D/DEBIAN/prerm
+# desktop icon for logged-in users
+sed -i '1r packaging/schreibtisch.sh' $D/DEBIAN/postinst; { echo '#!/bin/sh'; cat packaging/schreibtisch.sh; } > $D/DEBIAN/postrm; chmod 755 $D/DEBIAN/postrm
 find $D -type d -exec chmod 755 {} +; (cd $D && find usr -type f -exec md5sum {} + > DEBIAN/md5sums)
 dpkg-deb --root-owner-group -Zxz --build $D "$OUT/gravinator_${V}_amd64.deb" >/dev/null
 # rpm
@@ -121,6 +123,7 @@ fi
 %dir /usr/share/licenses/gravinator
 %license %attr(644,root,root) /usr/share/licenses/gravinator/LICENSE
 C
+sed -i -e '/^%post$/r packaging/schreibtisch.sh' -e '/^%postun$/r packaging/schreibtisch.sh' $W/oe.spec
 rpmbuild -bb --target x86_64 --define "_topdir $W/rpm" --define "_rpmdir $OUT" --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" $W/oe.spec >$W/rpm.log 2>&1 || { cat $W/rpm.log; exit 1; }
 # AppImage
 P=$W/AppDir; mkdir -p $P; cp -a $W/rpmroot/usr $P/; rm -rf $P/usr/lib/udev $P/usr/share/polkit-1 $P/usr/share/swcatalog; rm -f $P/usr/lib/gravinator/uninstall.sh
