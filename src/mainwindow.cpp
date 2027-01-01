@@ -1898,7 +1898,8 @@ void MainWindow::frame() {
     b.translate(d);
     if (mc.focusOn())
         mc.focus(false);
-    bool lit = frameBeam->isChecked() && gs(grbl, 32, 0) != 0;
+    // works with and without laser mode: the light is set before the first side and switched off at the end
+    const bool lit = frameBeam->isChecked();
     auto P = [](double x, double y) { return "X" + QByteArray::number(x, 'f', 3) + "Y" + QByteArray::number(y, 'f', 3); };
     double sm = options().maxS();
     QByteArray f = "F" + QByteArray::number(jogF->value(), 'f', 0),
@@ -1915,10 +1916,6 @@ void MainWindow::frame() {
                           "G0"};
     if (startBox->currentIndex())
         l << "G0X" + QByteArray::number(st.wx, 'f', 3) + "Y" + QByteArray::number(st.wy, 'f', 3);
-    if (frameBeam->isChecked() && !lit)
-        statusBar()->showMessage(
-            L("Rahmen ohne Licht, weil der Lasermodus ($32) aus ist", "Frame without light because laser mode ($32) is off"),
-            6000);
     launch(l, 2 * (b.width() + b.height()) / jogF->value() * 60);
 }
 void MainWindow::sendRaw() {

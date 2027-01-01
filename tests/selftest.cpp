@@ -986,6 +986,29 @@ void uiFlow(MainWindow *w) {
     waitFor([&] { return w->mc.jobActive() && w->st.spindle > 0; }, 5000);
     chk(w->st.spindle > 0 && w->st.spindle < 20, QString("Fenster: Rahmen mit Fokuslicht, S=%1").arg(w->st.spindle));
     waitFor([&] { return !w->mc.jobActive() && w->st.base() == "Idle"; }, 60000);
+    { // the same while laser mode is off in the controller, for example after milling
+        w->mc.command("$32=0");
+        w->mc.command("$$");
+        waitFor([&] { return gs(w->grbl, 32, 1) == 0; }, 5000);
+        waitFor([] { return false; }, 500);
+        button("Rahmen")->click();
+        int lit = 0, dark = 0;
+        double top = 0;
+        auto c = QObject::connect(&w->mc, &Machine::statusChanged, w, [&](MachineStatus s) {
+            if (s.base() == "Run")
+                (s.spindle > 0 ? lit : dark)++;
+            top = qMax(top, s.spindle);
+        });
+        waitFor([&] { return w->mc.jobActive(); }, 3000);
+        waitFor([&] { return !w->mc.jobActive() && w->st.base() == "Idle"; }, 60000);
+        waitFor([] { return false; }, 600);
+        QObject::disconnect(c);
+        chk(lit > 3 && lit > dark && top < 20 && w->st.spindle == 0,
+            QString("Fenster: Rahmen mit Licht auch ohne Lasermodus (hell %1, dunkel %2, S=%3)").arg(lit).arg(dark).arg(top));
+        w->mc.command("$32=1");
+        w->mc.command("$$");
+        waitFor([&] { return gs(w->grbl, 32, 0) == 1; }, 5000);
+    }
     bool ok = false;
     QObject::connect(&w->mc, &Machine::jobDone, w, [&](bool o, QString m) {
         printf("      jobDone %d %s ov %d/%d\n", o, qPrintable(m), w->st.ovFeed, w->st.ovSpindle);

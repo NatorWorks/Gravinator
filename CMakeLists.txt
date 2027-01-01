@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(gravinator VERSION 1.1 LANGUAGES CXX)
+project(gravinator VERSION 1.1.1 LANGUAGES CXX)
 if(NOT PROJECT_VERSION_PATCH)
   set(PROJECT_VERSION_PATCH 0) # for the Windows version resource
 endif()

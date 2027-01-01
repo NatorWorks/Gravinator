@@ -3,7 +3,7 @@
 # QT = folder with Qt libs (PySide6 wheel, "PySide6/Qt"), XCB = folder with xcb helper libs, RUNTIME = AppImage runtime
 set -e
 : "${QT:?}" "${XCB:?}" "${RUNTIME:?}" "${FALLBACK:?}"
-cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.1; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
+cd "$(dirname "$0")/.."; ROOT=$PWD; V=1.1.1; OUT=$ROOT/dist; W=$(mktemp -d); mkdir -p "$OUT"
 grep -aq "$V" b/gravinator && [ -z "$(find src CMakeLists.txt -newer b/gravinator)" ] || { echo "b/gravinator is outdated, build first"; exit 1; }
 D=$W/deb; DESTDIR=$D cmake --install b --prefix /usr --strip >/dev/null
 # catalog entry: software managers search only the catalog, not the list of installed programs
@@ -45,7 +45,7 @@ Comment: Qt 6.8.3, ICU 73, xcb-util, libxkbcommon, Wayland, unmodified except
 License: GPL-3+
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
 C
-printf 'gravinator (%s) stable; urgency=medium\n\n  * Neu: Carvinator zum Fraesen mit der CNC\n\n -- Gravinator <noreply@localhost>  Mon, 28 Dec 2026 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
+printf 'gravinator (%s) stable; urgency=medium\n\n  * Fokuslicht beim Rahmenfahren auch ohne Lasermodus\n\n -- Gravinator <noreply@localhost>  Fri, 01 Jan 2027 08:00:00 +0100\n' $V | gzip -9n > $D/usr/share/doc/gravinator/changelog.gz
 printf '.TH GRAVINATOR 1 2026-12-24\n.SH NAME\ngravinator \\- engrave and cut with GRBL lasers\n.SH SYNOPSIS\n.B gravinator\n[\\fIfile\\fR ...]\n.SH DESCRIPTION\nOpens projects (.gravi), images, SVG, DXF and G-code files.\n' | gzip -9n > $D/usr/share/man/man1/gravinator.1.gz
 # Qt and helper libraries, shared by all three packages
 B=$D/usr/lib/gravinator; mkdir -p $B/{bin,lib,plugins,translations,licenses}; mv $D/usr/bin/gravinator $B/bin/; install -m 755 packaging/gravinator.sh $B/gravinator.sh; ln -s ../lib/gravinator/gravinator.sh $D/usr/bin/gravinator

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.1.1 (01.01.2027)
+- Behoben: „Rahmen abfahren“ mit Fokuslicht blieb dunkel, wenn der Lasermodus in der Steuerung aus war, zum Beispiel nach dem Fräsen.
+
 ## 1.1 (28.12.2026)
 
 ### Neu: Carvinator – Fräsen mit der CNC 3018
