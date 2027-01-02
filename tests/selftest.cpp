@@ -1344,6 +1344,62 @@ void uiMill(MainWindow *w) {
     wait(600);
     chk(!w->mill && gs(w->grbl, 32, 0) == 1 && button("Gravur starten")->isEnabled(), QString("Zurück zum Laser: Lasermodus wieder an (%1 %2 %3 %4 %5)").arg(w->mill).arg(gs(w->grbl, 32, -1)).arg(w->mc.jobActive()).arg(w->st.state).arg(w->cfg.value("mill32").toString()));
     shot(w, "laser");
+    { // the zero point must survive switching off: the simulator restarts the controller on every connect, like the real board
+        auto idle = [&] { waitFor([] { return false; }, 700); waitFor([&] { return w->st.base() == "Idle"; }, 30000); waitFor([] { return false; }, 700); };
+        auto again = [&] {
+            button("Trennen")->click();
+            waitFor([&] { return !w->mc.isOpen(); }, 5000);
+            waitFor([] { return false; }, 1500);
+            button("Verbinden")->click();
+            waitFor([&] { return w->mc.isOpen() && w->st.base() == "Idle"; }, 25000);
+            waitFor([] { return false; }, 2500);
+        };
+        auto at = [&](double x, double y) { return std::fabs(w->st.wx - x) < 0.01 && std::fabs(w->st.wy - y) < 0.01; };
+        auto where = [&] { return QString("X %1 Y %2").arg(w->st.wx).arg(w->st.wy); };
+        w->cfg.setValue("homeOnConnect", 2);
+        w->mc.command("$J=G91G21X-30Y-18F1500"); // from the middle to the lower left
+        idle();
+        button("Nullpunkt hier")->click();
+        idle();
+        again();
+        chk(at(0, 0), "Nullpunkt nach Neustart unten links: " + where());
+        w->mc.command("$J=G90G21X12.5Y7.25F1500");
+        idle();
+        again();
+        chk(at(12.5, 7.25), "Nullpunkt bleibt, Kopf steht woanders: " + where());
+        w->mc.command("G90G0X0Y0");
+        idle();
+        again();
+        again();
+        chk(at(0, 0), "Nullpunkt nach mehreren Neustarts: " + where());
+        w->mc.command("$J=G90G21X12.5Y7.25F1500");
+        idle();
+        w->cfg.setValue("homeOnConnect", 0);
+        int before = seen.size();
+        again(); // the robot answers the question with yes
+        idle();
+        chk(at(0, 0) && seen.size() == before + 1 && seen.last().contains("Nullpunkt"), "Beim Verbinden nachgefragt und zum Nullpunkt gefahren: " + where());
+        w->mc.command("$J=G90G21X9Y7.25F1500");
+        idle();
+        w->cfg.setValue("homeOnConnect", 1);
+        before = seen.size();
+        again();
+        idle();
+        chk(at(0, 0) && seen.size() == before, "Beim Verbinden ohne Frage zum Nullpunkt: " + where());
+        w->doc = {rectObj(10, 8, 12, 9, 0)};
+        w->refreshList();
+        button("Rahmen")->click();
+        waitFor([&] { return w->mc.jobActive(); }, 3000);
+        waitFor([&] { return !w->mc.jobActive(); }, 60000);
+        idle();
+        chk(at(0, 0) && w->st.spindle == 0, "Nach dem Rahmen zurück zum Nullpunkt: " + where());
+        // cable pulled while moving: the position is unknown then and must not be invented
+        w->mc.command("$J=G90G21X40F300");
+        waitFor([&] { return w->st.wx > 3; }, 8000);
+        chk(!w->cfg.value("posValid").toBool(), "Nullpunkt: Lage gilt während der Fahrt als unbekannt");
+        idle();
+        chk(w->cfg.value("posValid").toBool() && std::fabs(w->cfg.value("posX").toDouble() - 40) < 0.01, "Nullpunkt: Lage im Stillstand gemerkt");
+    }
     (void)stopLater;
     printf("fertig\n");
     fflush(stdout);

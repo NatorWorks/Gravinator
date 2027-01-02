@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.3 (02.01.2027)
+- Behoben: Der gespeicherte Nullpunkt sprang nach dem Aus- und Einschalten an eine andere Stelle. Gravinator merkt sich jetzt, wo der Kopf steht, und stellt den Nullpunkt beim Verbinden wieder her.
+- Neu: Nach „Rahmen abfahren“ fährt der Laserkopf automatisch zum Nullpunkt zurück, wie schon nach dem Gravieren.
+- Neu: Auf Wunsch fährt der Laserkopf auch beim Verbinden automatisch zum Nullpunkt.
+
 ## 1.1.1 (01.01.2027)
 - Behoben: „Rahmen abfahren“ mit Fokuslicht blieb dunkel, wenn der Lasermodus in der Steuerung aus war, zum Beispiel nach dem Fräsen.
 

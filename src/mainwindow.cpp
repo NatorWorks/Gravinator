@@ -246,7 +246,8 @@ void MainWindow::buildUi() {
 
     connect(&mc, &Machine::opened, this, [this](QString v) {
         grblVersion = v;
-        zeroXY = zeroZ = false; // connecting restarts the controller, it no longer knows where it stands
+        zeroXY = zeroZ = zeroRestored = false; // connecting restarts the controller, it no longer knows where it stands
+        zeroPending = true;
         bConn->setText(L("Trennen", "Disconnect"));
         statusBar()->showMessage(L("Verbunden mit GRBL %1", "Connected to GRBL %1").arg(v), 6000);
         updateState();
@@ -291,6 +292,7 @@ void MainWindow::buildUi() {
         lPos->setText(
             QString("X %1  Y %2  Z %3")
                 .arg(QLocale().toString(s.wx, 'f', 3), QLocale().toString(s.wy, 'f', 3), QLocale().toString(s.wz, 'f', 3)));
+        keepPosition(s);
         if (ch)
             updateState();
     });
@@ -676,8 +678,7 @@ QWidget *MainWindow::buildRight() {
             btn(L("Nullpunkt hier", "Set origin here"), L("Legt die linke untere Ecke des Werkstücks auf die aktuelle Position",
                                                           "Puts the lower left corner of the workpiece at the current position"));
         connect(z, &QPushButton::clicked, this, [this] {
-            mc.command("G10L20P1X0Y0");
-            zeroXY = true;
+            setZeroHere();
         });
         z->setVisible(!mill); // step 3 has it
         side->addWidget(stepBox);
@@ -1850,6 +1851,9 @@ void MainWindow::startJob() {
                "The head moves to X %1 / Y %2, that is beyond the work area.")
                  .arg(t.travel.right(), 0, 'f', 1)
                  .arg(t.travel.bottom(), 0, 'f', 1);
+    if (zeroRestored && startBox->currentIndex() == 0)
+        n << L("Nullpunkt vom letzten Mal übernommen. Wurde der Kopf von Hand verschoben, bitte neu setzen.",
+               "Zero point taken over from last time. If the head was moved by hand, please set it again.");
     QMessageBox m(this);
     m.setIcon(n.isEmpty() ? QMessageBox::Question : QMessageBox::Warning);
     m.setWindowTitle(L("Gravur starten", "Start engraving"));
@@ -1916,6 +1920,8 @@ void MainWindow::frame() {
                           "G0"};
     if (startBox->currentIndex())
         l << "G0X" + QByteArray::number(st.wx, 'f', 3) + "Y" + QByteArray::number(st.wy, 'f', 3);
+    else if (options().returnHome)
+        l << "G0X0Y0";
     launch(l, 2 * (b.width() + b.height()) / jogF->value() * 60);
 }
 void MainWindow::sendRaw() {
@@ -2166,6 +2172,85 @@ void MainWindow::setupUsb() {
                "That did not work. Alternative in a terminal:\n\nsudo usermod -aG dialout $USER\n\nThen log out and in again."));
 #endif
 }
+// Without homing GRBL calls the place where it is switched on machine position 0, but keeps the distance to the zero point from
+// before. So the zero point jumps whenever the head was not where it had been at the last start. The program therefore remembers
+// where the head stood and tells the controller after connecting.
+void MainWindow::keepPosition(const MachineStatus &s) {
+    if (s.base() == "Home")
+        zeroPending = false; // homing finds the real position, the stored zero point is right again
+    if (zeroPending) {
+        if (s.base() != "Idle" || grbl.isEmpty() || mc.jobActive())
+            return;
+        zeroPending = false;
+        const bool restarted = std::fabs(s.mx) < 1e-4 && std::fabs(s.my) < 1e-4 && std::fabs(s.mz) < 1e-4;
+        const bool known = cfg.contains("posX");
+        if (restarted && known && cfg.value("posValid").toBool()) {
+            QByteArray l = "G10L20P1";
+            for (auto [a, k] : {std::pair{"X", "posX"}, std::pair{"Y", "posY"}, std::pair{"Z", "posZ"}})
+                l += a + QByteArray::number(cfg.value(k).toDouble(), 'f', 3);
+            mc.command(l);
+            zeroXY = zeroRestored = cfg.value("posZero").toBool();
+            statusBar()->showMessage(L("Nullpunkt vom letzten Mal übernommen. Wurde der Kopf von Hand verschoben, bitte neu setzen.",
+                                       "Zero point taken over from last time. If the head was moved by hand, please set it again."),
+                                     15000);
+            updateState();
+            if (zeroRestored && !mill && std::hypot(cfg.value("posX").toDouble(), cfg.value("posY").toDouble()) > 0.05)
+                QTimer::singleShot(400, this, [this] { homeAfterConnect(); });
+            return; // the next report already counts from there
+        }
+        if (restarted && known)
+            statusBar()->showMessage(L("Die Verbindung brach zuletzt während einer Fahrt ab. Bitte den Nullpunkt neu setzen.",
+                                       "The connection was lost during a movement last time. Please set the zero point again."),
+                                     20000);
+    }
+    const bool still = s.base() == "Idle";
+    if (still) {
+        for (auto [v, k] : {std::pair{s.wx, "posX"}, std::pair{s.wy, "posY"}, std::pair{s.wz, "posZ"}})
+            if (!cfg.contains(k) || std::fabs(cfg.value(k).toDouble() - v) > 4e-4)
+                cfg.setValue(k, v);
+        if (cfg.value("posZero").toBool() != zeroXY)
+            cfg.setValue("posZero", zeroXY);
+    }
+    // while it moves the stored place is not true
+    if ((still || s.base() == "Run" || s.base() == "Jog") && cfg.value("posValid").toBool() != still) {
+        cfg.setValue("posValid", still);
+        cfg.sync();
+    }
+}
+// The machine only starts to move by itself if the user has agreed to that
+void MainWindow::homeAfterConnect() {
+    const int how = cfg.value("homeOnConnect", 0).toInt(); // 0 ask, 1 always, 2 never
+    auto ready = [this] { return mc.isOpen() && !mill && zeroRestored && !mc.jobActive() && !mc.focusOn() && st.base() == "Idle"; };
+    if (how == 2 || !ready())
+        return;
+    if (how == 0) {
+        QMessageBox m(this);
+        m.setIcon(QMessageBox::Question);
+        m.setWindowTitle(L("Zum Nullpunkt fahren", "Go to the zero point"));
+        m.setText(L("Der Nullpunkt vom letzten Mal ist wiederhergestellt. Soll der Laserkopf jetzt dorthin fahren?",
+                    "The zero point from last time is restored. Should the laser head move there now?"));
+        m.setInformativeText(L("Der Weg muss frei sein. Der Laser bleibt dabei aus.", "The way must be clear. The laser stays off."));
+        auto *yes = m.addButton(L("Hinfahren", "Move there"), QMessageBox::AcceptRole);
+        m.addButton(L("Nein", "No"), QMessageBox::RejectRole);
+        auto *ask = new QCheckBox(L("Beim Verbinden immer automatisch hinfahren", "Always move there automatically after connecting"));
+        m.setCheckBox(ask);
+        m.exec();
+        if (m.clickedButton() != yes)
+            return;
+        if (ask->isChecked())
+            cfg.setValue("homeOnConnect", 1);
+        if (!ready())
+            return;
+    }
+    mc.command("M5S0");
+    mc.command("G21G90G0X0Y0");
+}
+void MainWindow::setZeroHere() {
+    mc.command("G10L20P1X0Y0");
+    zeroXY = true;
+    zeroRestored = false;
+    updateState();
+}
 // one work area for laser and router
 void MainWindow::setBed(QSizeF s) {
     if (s != cv->bed)
@@ -2211,8 +2296,12 @@ void MainWindow::prefs() {
     tl->setValue(o.tolerance);
     sn->setChecked(o.snapPitch);
     in->setChecked(o.innerFirst);
-    auto *rh = new QCheckBox(L("Nach der Gravur zum Nullpunkt zurückfahren", "Return to the origin after engraving"));
+    auto *rh = new QCheckBox(L("Nach Gravur und Rahmen zum Nullpunkt zurückfahren", "Return to the origin after engraving and tracing the frame"));
     rh->setObjectName("returnHome");
+    auto *hc = new QComboBox;
+    hc->setObjectName("homeOnConnect");
+    hc->addItems({L("Nachfragen", "Ask"), L("Immer", "Always"), L("Nie", "Never")});
+    hc->setCurrentIndex(qBound(0, cfg.value("homeOnConnect", 0).toInt(), 2));
     rh->setToolTip(
         L("Schaltet nach dem letzten Durchgang den Laser aus und fährt im Eilgang zum Nullpunkt unten links. Z bleibt stehen.",
           "Switches the laser off after the last pass and moves rapidly to the origin at the bottom left. Z stays put."));
@@ -2231,6 +2320,7 @@ void MainWindow::prefs() {
     f->addRow(sn);
     f->addRow(in);
     f->addRow(rh);
+    f->addRow(L("Beim Verbinden zum Nullpunkt fahren", "Go to the origin after connecting"), hc);
     f->addRow(L("Fokuslicht aus nach", "Focus light off after"), fs);
     f->addRow(L("Sprache", "Language"), la);
 #ifdef Q_OS_WIN
@@ -2253,6 +2343,7 @@ void MainWindow::prefs() {
     cfg.setValue("snap", sn->isChecked());
     cfg.setValue("inner", in->isChecked());
     cfg.setValue("returnHome", rh->isChecked());
+    cfg.setValue("homeOnConnect", hc->currentIndex());
     cfg.setValue("focusSec", fs->value());
     cfg.setValue("platform", pf->currentData());
     if (la->currentData().toString() != cfg.value("lang", "").toString())

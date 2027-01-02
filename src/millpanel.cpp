@@ -534,9 +534,7 @@ void MainWindow::buildMillRight(QVBoxLayout *v) {
         lZero->setWordWrap(true);
         l->addWidget(lZero);
         connect(bXY, &QPushButton::clicked, this, [this] {
-            mc.command("G10L20P1X0Y0");
-            zeroXY = true;
-            updateState();
+            setZeroHere();
         });
         connect(bHeight, &QPushButton::clicked, this, [this] { heightDialog(nullptr, 0, 0); });
     }
@@ -619,7 +617,7 @@ void MainWindow::updateMillState(bool idle) {
     auto mark = [](bool ok, const QString &t) {
         return QString("<span style='color:%1'>%2 %3</span>").arg(ok ? "#57C98B" : "#FFC76B", ok ? "✓" : "○", t);
     };
-    lZero->setText(mark(zeroXY, zeroXY ? L("Ecke gesetzt", "Corner set") : L("Ecke noch nicht gesetzt", "Corner not set yet")) + "<br>" +
+    lZero->setText(mark(zeroXY, zeroRestored ? L("Ecke vom letzten Mal", "Corner from last time") : zeroXY ? L("Ecke gesetzt", "Corner set") : L("Ecke noch nicht gesetzt", "Corner not set yet")) + "<br>" +
                    mark(zeroZ, zeroZ ? L("Höhe eingestellt", "Height set") : L("Höhe noch nicht eingestellt", "Height not set yet")));
 }
 
@@ -802,18 +800,19 @@ void MainWindow::startMill() {
         m.setIcon(QMessageBox::Information);
         m.setText(L("Steht der Fräser jetzt genau über der <b>vorderen linken Ecke</b> des Werkstücks?",
                     "Is the bit exactly above the <b>front left corner</b> of the workpiece now?"));
-        m.setInformativeText(L("Nach jedem Verbinden muss die Ecke neu gesetzt werden, weil die 3018 ihre Lage beim Ausschalten vergisst.",
-                               "The corner has to be set after every connect because the 3018 forgets its position when switched off."));
+        m.setInformativeText(L("Die Ecke muss neu gesetzt werden, wenn die letzte Lage nicht sicher bekannt ist.",
+                               "The corner has to be set again when the last position is not known for certain."));
         auto *y = m.addButton(L("Ja, hier setzen", "Yes, set it here"), QMessageBox::AcceptRole);
         m.addButton(QMessageBox::Cancel);
         m.exec();
         if (m.clickedButton() != y || !mc.isOpen())
             return;
-        mc.command("G10L20P1X0Y0");
-        zeroXY = true;
-        updateState();
+        setZeroHere();
     }
     QStringList n = millJob.notes;
+    if (zeroRestored)
+        n << L("Die Ecke ist vom letzten Mal übernommen. Liegt das Werkstück anders oder wurde der Kopf von Hand verschoben, bitte neu setzen.",
+               "The corner is taken over from last time. If the workpiece lies differently or the head was moved by hand, please set it again.");
     if (millJob.area.right() > cv->bed.width() || millJob.area.bottom() > cv->bed.height())
         n << L("Der Auftrag ist größer als die Arbeitsfläche (%1 × %2 mm).", "The job is larger than the work area (%1 × %2 mm).")
                  .arg(cv->bed.width())

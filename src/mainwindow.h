@@ -90,6 +90,10 @@ class MainWindow : public QMainWindow {
     void millPrefs();
     QByteArray millUp() const; // to the safe height
     void setBed(QSizeF s);
+    void setZeroHere();
+    void homeAfterConnect();
+    void keepPosition(const MachineStatus &s);
+    bool zeroPending = false, zeroRestored = false;
     void syncStock(); // no own size chosen: the workpiece is as large as the work area
     void millGuide();
     void openBoard(const QStringList &files);
